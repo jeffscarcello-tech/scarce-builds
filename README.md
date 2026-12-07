@@ -21,6 +21,7 @@ Serves the app from D1, plus the API: `join`, `me`, `sync`, `photo/<id>` (GET is
 - Tools: `npm i` in a `tools/` folder next to `source/`, from `tools-package.json` (miniflare, esbuild, fonts).
 
 ## Recent changes
+- 2026-12-06 sw-20261206f (v1.5): iPhone Home Screen apps blur a band just below the status bar (about safe area + 25 px). In standalone mode the header now starts at safe area + 30 px and panels stop at safe area + 40 px, so no text sits in the band. Check with tests/browser/standalone.py.
 - 2026-12-06 sw-20261206e (v1.4): header uses position fixed (sticky headers render blurry on iPhone Home Screen apps); page leaves room for it via --toph.
 - 2026-12-06 sw-20261206d (v1.3): the manifest link is written with the phone key as the page loads (iPhone reads start_url then), and the join screen can sign in by pasting a private link.
 - 2026-12-06 sw-20261206c (v1.2): the key now stays in the page address, so iPhone Home Screen icons open signed in; solid header with no blur behind open panels; Settings and list text wraps instead of being cut off with "…".
