@@ -36,7 +36,7 @@ with sync_playwright() as p:
     mk = lambda: b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=2, has_touch=W < 600, service_workers='block')
     A = mk(); a = A.new_page(); watch(a, 'main')
     a.goto(BASE + '/#k=' + KEY); a.wait_for_selector('.top')
-    ok('k=' not in a.url, 'key removed from the address bar')
+    ok(a.url.endswith('/#k=' + KEY), 'key stays in the address (Home Screen icons save it)')
     ok(a.locator('.empty h2').inner_text() == 'Your shop is ready', 'empty shop welcome')
     wait_for(lambda: S(a, '__scarce.state().ME') is not None)
     ok(S(a, '__scarce.state().ME.name') == 'Jeff', 'main phone is Jeff')
@@ -72,6 +72,8 @@ with sync_playwright() as p:
 
     # ---- a place with a fee (consignment): profit goes down
     tap(a, '[data-act="settings"]'); a.wait_for_selector('.sheet.on'); shot(a, '04-settings')
+    cut = a.evaluate("[...document.querySelectorAll('.sheet .li b, .sheet .li span, .sheet .btn, .sheet .note')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim().slice(0, 40))")
+    ok(not cut, 'nothing in Settings is cut off' + (': ' + str(cut) if cut else ''))
     tap(a, '.sheet [data-act="place"][data-id]'); a.wait_for_selector('#lFee')
     a.fill('#lFee', '20'); tap(a, '[data-act="savePlace"]')
     time.sleep(0.4)
@@ -135,6 +137,7 @@ with sync_playwright() as p:
     shot(bp, '10-join')
     bp.fill('#wName', 'Sam'); tap(bp, '[data-act="join"]')
     bp.wait_for_selector('.top')
+    ok(re.search(r'/#k=[A-Za-z0-9]{32}$', bp.url) is not None, 'joined phone keeps its own key in the address')
     ok(wait_for(lambda: bp.locator('.card').count() == 3, 15), 'second phone sees all 3 pieces')
     ok(wait_for(lambda: bp.locator('.card img.in').count() >= 2, 10), 'photos load on the second phone')
     shot(bp, '11-second-phone')
@@ -233,8 +236,9 @@ with sync_playwright() as p:
     a.keyboard.press('Escape')
 
     # ---- survives a reload with no signal (records stay on the phone)
-    A.set_offline(True); a.reload() if False else None
-    A.set_offline(False)
+    # a fresh browser with no storage, opened from the saved address (what a Home Screen icon does), is signed in
+    D = mk(); dp = D.new_page(); dp.goto(a.url); dp.wait_for_selector('.top')
+    ok(dp.locator('.welcome').count() == 0 and wait_for(lambda: dp.locator('.card').count() >= 3, 15), 'saved address opens signed in with no stored data'); D.close()
 
     if W >= 1000:
         a.goto(BASE + '/'); a.wait_for_selector('.card'); time.sleep(1); shot(a, '13-desktop'); a.locator('.card').first.click(); time.sleep(0.5); shot(a, '14-desktop-piece')

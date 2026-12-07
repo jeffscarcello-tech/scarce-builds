@@ -586,10 +586,12 @@ async function join() {
   err.textContent = "Joining…";
   try { const r = await fetch("/api/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, name }) }); const j = await r.json().catch(() => ({}));
     if (!r.ok) { err.textContent = j.message || "Couldn't join right now"; return; }
-    setKey(j.key); ME = j.me; ls.set("me", ME); ls.set("joinCode", null); history.replaceState(null, "", location.pathname); render(); flush(); toast("Welcome to the shop, " + name);
+    setKey(j.key); ME = j.me; ls.set("me", ME); ls.set("joinCode", null); render(); flush(); toast("Welcome to the shop, " + name);
   } catch (e) { err.textContent = navigator.onLine === false ? "Joining needs a connection" : "Couldn't join right now. Try again."; }
 }
-function setKey(k) { KEY = k; ls.set("key", k); ls.set("solo", null); removed = false; const l = document.querySelector('link[rel="manifest"]'); if (l && k) l.href = "/manifest.webmanifest?v=" + APP_BUILD + "&k=" + encodeURIComponent(k); }
+function setKey(k) { KEY = k; ls.set("key", k); ls.set("solo", null); removed = false;
+  /* iPhone Home Screen icons save the page address and don't share this browser's storage, so the key stays in the address */
+  if (k && location.hash !== "#k=" + k) try { history.replaceState(null, "", location.pathname + "#k=" + k); } catch (e) {} const l = document.querySelector('link[rel="manifest"]'); if (l && k) l.href = "/manifest.webmanifest?v=" + APP_BUILD + "&k=" + encodeURIComponent(k); }
 
 /* ---------- toast ---------- */
 let toastT = 0;
@@ -825,7 +827,7 @@ $("#camIn").onchange = $("#libIn").onchange = e => { const f = e.target.files &&
 /* ---------- boot ---------- */
 (() => {
   const m = location.hash.match(/[#&]k=([A-Za-z0-9_-]{16,128})/);
-  if (m) { setKey(m[1]); history.replaceState(null, "", location.pathname); }
+  if (m) setKey(m[1]);
   const j = location.hash.match(/[#&]j=([A-Za-z0-9-]{8,9})/); if (j && !KEY) ls.set("joinCode", j[1].replace("-", ""));
   if (KEY) setKey(KEY);
   render(); afterUpdate();
