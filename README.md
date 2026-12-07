@@ -1,0 +1,24 @@
+# Scarce Woodwork — how it works
+
+## The app (source/src)
+- One page, built by `source/build.mjs` from `src/index.html`, `src/app.css` and `src/app.js`, with fonts (Fraunces and Figtree) from `vendor/` and the icon from `icon.svg`. The build name and label come from `version.json`. Every version needs a new build name; the service-worker cache name (`scarce-<build>`) and the version shown in Settings follow it.
+- Output goes to `dist/`: `app.json` + `build.txt` (for the updater), `index.html` (preview), `worker.js` (site Worker), `updater.js`.
+- Screens: Pieces, Supplies, + (new piece, make again, record a sale, add a supply), Sales, Settings.
+- Data: every piece (`item`), place (`loc`), sale (`sale`), setting (`set`), supply (`sup`) and supply change (`adj`) is one record `{id, k, d, u, by, del}`. Edits wait on the phone (localStorage `sw.q`) and sync every 10 s while the app is open; on every phone the newest edit of each record wins (ties go to the higher phone id). A supply's count is all of its `adj` records added up, so two phones using blanks at once never undo each other.
+- Photos: shrunk on the phone (1400 px + 480 px thumbnail, JPEG), kept in IndexedDB, sent with PUT `/api/photo/<id>`, and cached by the service worker (`scarce-photos`, kept across updates).
+- Profit for a piece = price × (1 − the place's fee %) − cost to make (+ hours × hourly rate when "Count our time" is on). Each sale keeps a copy of its price, cost, fee, hours and rate.
+- Phones: the main phone uses APP_KEY (link `/#k=…`). Settings → Add a phone makes an 8-character code (48 hours, works once), link `/#j=CODE`. Each joined phone gets its own key, and the main phone can remove phones. The home-screen icon keeps the key (`/manifest.webmanifest?k=`), because iPhone home-screen apps don't share Safari's storage.
+- Updates: `/api/health` gives the build. The app checks 2.5 s after opening and whenever it comes back on screen, then shows "Update now".
+- Report a problem: a short form, then an email to jeffscarcello@gmail.com.
+
+## Worker (source/workers/loader.js)
+Serves the app from D1, plus the API: `join`, `me`, `sync`, `photo/<id>` (GET is public by its random id; PUT needs a key), `invite`, `rename`, `remove-phone`. `/admin` is the manual install page. Wrong keys or codes lock out only that network for an hour.
+
+## Tests (source/tests)
+- `node tests/server.test.mjs`: 44 checks against the real Worker in Miniflare.
+- `node tests/browser/serve.mjs 8787`, then `python3 tests/browser/app.py http://127.0.0.1:8787 390` (and 1280): two phones end to end, 54 checks. Restart the server between runs.
+- `python3 tests/browser/update.py <newer app.json> <its build>`: the update banner with real service workers.
+- Tools: `npm i` in a `tools/` folder next to `source/`, from `tools-package.json` (miniflare, esbuild, fonts).
+
+## Recent changes
+- 2026-12-06 sw-20261206b (v1.1): first version on the test site. Pieces with photos, places, sales and profit, make again, custom sales, supplies with low-stock alerts and an order list, optional time to build, two-phone sync, update check, report a problem.
