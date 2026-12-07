@@ -113,8 +113,11 @@ function render() {
     <button class="fab" data-act="add" type="button" aria-label="Add">${IC.plus}</button>
     <button class="tab ${TAB === "sales" ? "on" : ""}" data-act="tab" data-t="sales" type="button">${IC.sales}Sales</button>
     <button class="tab" data-act="settings" type="button">${IC.gear}Settings</button></div></nav>`;
-  renderMain(); setPill();
+  renderMain(); setPill(); fitTop();
 }
+/* the header is fixed (pinned headers using "sticky" come out blurry on iPhone); leave room for it */
+function fitTop() { const t = $(".top"); if (!t) return; const safe = parseFloat(getComputedStyle(t).paddingTop) - 10; document.documentElement.style.setProperty("--toph", Math.round(t.offsetHeight - Math.max(0, safe)) + "px"); }
+addEventListener("resize", () => fitTop());
 function renderMain() {
   const m = $("#main"); if (!m) return;
   if (TAB === "stock" && document.activeElement && document.activeElement.id === "q") { $("#stockbody").innerHTML = stockBody(); hydrate($("#stockbody")); return; }

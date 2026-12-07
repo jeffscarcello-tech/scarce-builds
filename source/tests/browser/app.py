@@ -42,6 +42,8 @@ with sync_playwright() as p:
     man = a.evaluate("fetch(document.querySelector('link[rel=manifest]').href).then(r => r.json())")
     ok(man['start_url'] == '/#k=' + KEY, 'Home Screen start address has the key: ' + man['start_url'])
     ok(a.locator('.empty h2').inner_text() == 'Your shop is ready', 'empty shop welcome')
+    gap = a.evaluate("document.querySelector('.empty h2').getBoundingClientRect().top - document.querySelector('.top').getBoundingClientRect().bottom")
+    ok(a.evaluate("getComputedStyle(document.querySelector('.top')).position") == 'fixed' and gap > 0, 'header pinned with fixed (not sticky), page starts below it (gap %d px)' % gap)
     wait_for(lambda: S(a, '__scarce.state().ME') is not None)
     ok(S(a, '__scarce.state().ME.name') == 'Jeff', 'main phone is Jeff')
     shot(a, '01-empty')
