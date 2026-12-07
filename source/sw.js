@@ -1,7 +1,7 @@
 // Scarce Woodwork service worker — build __BUILD__
 const CACHE = 'scarce-__BUILD__', PHOTOS = 'scarce-photos';
 const CORE = ['/', '/manifest.webmanifest?v=__BUILD__', '/icon.svg?v=__BUILD__', '/icon-192.png?v=__BUILD__', '/apple-touch-icon.png?v=__BUILD__',
-  '/fraunces.woff2?v=__BUILD__', '/fraunces-italic.woff2?v=__BUILD__', '/figtree-400.woff2?v=__BUILD__', '/figtree-600.woff2?v=__BUILD__', '/figtree-700.woff2?v=__BUILD__', '/figtree-800.woff2?v=__BUILD__'];
+  '/quicksand-400.woff2?v=__BUILD__', '/quicksand-500.woff2?v=__BUILD__', '/quicksand-600.woff2?v=__BUILD__', '/quicksand-700.woff2?v=__BUILD__', '/figtree-400.woff2?v=__BUILD__', '/figtree-600.woff2?v=__BUILD__', '/figtree-700.woff2?v=__BUILD__', '/figtree-800.woff2?v=__BUILD__'];
 const fill = () => caches.open(CACHE).then(c => c.addAll(CORE));
 self.addEventListener('install', e => { e.waitUntil(fill()); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== PHOTOS).map(k => caches.delete(k))))

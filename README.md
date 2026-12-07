@@ -1,7 +1,7 @@
 # Scarce Woodwork — how it works
 
 ## The app (source/src)
-- One page, built by `source/build.mjs` from `src/index.html`, `src/app.css` and `src/app.js`, with fonts (Fraunces and Figtree) from `vendor/` and the icon from `icon.svg`. The build name and label come from `version.json`. Every version needs a new build name; the service-worker cache name (`scarce-<build>`) and the version shown in Settings follow it.
+- One page, built by `source/build.mjs` from `src/index.html`, `src/app.css` and `src/app.js`, with fonts (Quicksand and Figtree) from `vendor/` and the icon from `icon.svg`. The build name and label come from `version.json`. Every version needs a new build name; the service-worker cache name (`scarce-<build>`) and the version shown in Settings follow it.
 - Output goes to `dist/`: `app.json` + `build.txt` (for the updater), `index.html` (preview), `worker.js` (site Worker), `updater.js`.
 - Screens: Pieces, Supplies, + (new piece, make again, record a sale, add a supply), Sales, Settings.
 - Data: every piece (`item`), place (`loc`), sale (`sale`), setting (`set`), supply (`sup`) and supply change (`adj`) is one record `{id, k, d, u, by, del}`. Edits wait on the phone (localStorage `sw.q`) and sync every 10 s while the app is open; on every phone the newest edit of each record wins (ties go to the higher phone id). A supply's count is all of its `adj` records added up, so two phones using blanks at once never undo each other.
@@ -21,6 +21,7 @@ Serves the app from D1, plus the API: `join`, `me`, `sync`, `photo/<id>` (GET is
 - Tools: `npm i` in a `tools/` folder next to `source/`, from `tools-package.json` (miniflare, esbuild, fonts).
 
 ## Recent changes
+- 2026-12-06 sw-20261206h (v1.7): matches the logo. Quicksand replaces Fraunces (headings, numbers, wordmark); logo colours navy #0E3040, yellow #FFE12B and green #7ED68E (--leaf). Header and join screen show SCARCE over a spaced-out WOODWORK in green with the yellow tree; the Sold button is logo green.
 - 2026-12-06 sw-20261206g (v1.6): no tagline (Jeff turned down the options offered); larger name in the header; the Home Screen name is "Scarce Woodwork" (manifest short_name and apple-mobile-web-app-title).
 - 2026-12-06 sw-20261206f (v1.5): iPhone Home Screen apps blur a band just below the status bar (about safe area + 25 px). In standalone mode the header now starts at safe area + 30 px and panels stop at safe area + 40 px, so no text sits in the band. Check with tests/browser/standalone.py.
 - 2026-12-06 sw-20261206e (v1.4): header uses position fixed (sticky headers render blurry on iPhone Home Screen apps); page leaves room for it via --toph.

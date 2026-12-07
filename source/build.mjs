@@ -13,7 +13,7 @@ const sw = sub(rd('sw.js')), svg = rd('icon.svg');
 for (const t of [html, sw]) if (/__BUILD__|__LABEL__|__CSS__|__JS__/.test(t)) throw new Error('placeholder left in build');
 const png = (size, square) => execFileSync('rsvg-convert', ['-w', String(size), '-h', String(size)], { input: square ? svg.replace(' rx="112"', '') : svg }).toString('base64');
 const manifest = JSON.stringify({ name: 'Scarce Woodwork', short_name: 'Scarce Woodwork', description: 'Pieces, places and sales for Scarce Woodwork', start_url: '/', scope: '/', display: 'standalone', orientation: 'portrait',
-  background_color: '#17303E', theme_color: '#17303E',
+  background_color: '#0E3040', theme_color: '#0E3040',
   icons: [{ src: `/icon-192.png?v=${build}`, sizes: '192x192', type: 'image/png' }, { src: `/icon-512.png?v=${build}`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] });
 const font = f => ({ type: 'font/woff2', b64: fs.readFileSync(path.join(here, 'vendor', f)).toString('base64') });
 const files = {}; for (const f of fs.readdirSync(path.join(here, 'vendor'))) files['/' + f] = font(f);

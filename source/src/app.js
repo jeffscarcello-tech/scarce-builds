@@ -105,7 +105,7 @@ let PER = { mode: "month", y: new Date().getFullYear(), m: new Date().getMonth()
 
 function render() {
   if (!KEY && !ls.get("solo", false)) return renderWelcome();
-  $("#app").innerHTML = `<header class="top"><div class="topin"><div class="brand"><span style="color:var(--sun)">${TREE}</span><div><b>Scarce Woodwork</b></div></div>
+  $("#app").innerHTML = `<header class="top"><div class="topin"><div class="brand"><span style="color:var(--sun)">${TREE}</span><div aria-label="Scarce Woodwork"><b>SCARCE</b><small>WOODWORK</small></div></div>
     <button class="pill" id="pill" data-act="pill" type="button">…</button></div></header>
     <main id="main"></main>
     <nav class="bar"><div class="barin"><button class="tab ${TAB === "stock" ? "on" : ""}" data-act="tab" data-t="stock" type="button">${IC.pieces}Pieces</button>
@@ -303,7 +303,7 @@ function soldSheet(id) {
   });
 }
 function leaves(x, y) { for (let k = 0; k < 16; k++) { const e = document.createElement("i"); e.className = "leaf"; const a = Math.random() * Math.PI * 2, d = 60 + Math.random() * 110;
-  e.style.cssText = `left:${x}px;top:${y}px;--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 40}px;--rot:${Math.random() * 540 - 270}deg;background:${["#FAE056", "#F2CF3A", "#9A6A43", "#2E8A57"][k % 4]}`;
+  e.style.cssText = `left:${x}px;top:${y}px;--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 40}px;--rot:${Math.random() * 540 - 270}deg;background:${["#FFE12B", "#7ED68E", "#9A6A43", "#F5D21E"][k % 4]}`;
   document.body.append(e); setTimeout(() => e.remove(), 1400); } }
 
 /* move */
@@ -574,7 +574,7 @@ function setPill() {
 /* ---------- welcome: join the shop with a code ---------- */
 function renderWelcome() {
   const code = (location.hash.match(/[#&]j=([A-Za-z0-9-]{8,9})/) || [])[1] || ls.get("joinCode", "");
-  $("#app").innerHTML = `<div class="welcome"><span style="color:var(--sun)">${TREE}</span><h1 style="margin-bottom:26px">Scarce Woodwork</h1>
+  $("#app").innerHTML = `<div class="welcome"><span style="color:var(--sun)">${TREE}</span><h1>SCARCE</h1><div class="ww">WOODWORK</div>
    <div class="box"><div class="field"><label for="wName">Your name</label><input class="inp" id="wName" autocapitalize="words" autocomplete="given-name" placeholder="First name"></div>
     <div class="field"><label for="wCode">Invite code</label><input class="inp code" id="wCode" value="${esc(code)}" placeholder="ABCD-EFGH" autocapitalize="characters" autocomplete="off" maxlength="9"></div>
     <div class="err" id="wErr"></div><button class="btn sun" data-act="join" type="button">Join the shop</button>

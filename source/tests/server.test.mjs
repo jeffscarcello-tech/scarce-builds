@@ -23,7 +23,7 @@ try {
   j = await (await F('/api/health')).json(); ok(j.ok && j.app === 'scarce' && /^sw-/.test(j.build), 'health after install: ' + j.build);
   r = await F('/'); ok(r.headers.get('X-Frame-Options') === 'DENY' && r.headers.get('ETag'), 'app page: no framing, ETag');
   r = await F('/', { headers: { 'If-None-Match': r.headers.get('ETag') } }); ok(r.status === 304, '304 when unchanged');
-  for (const f of ['/sw.js', '/manifest.webmanifest', '/icon-192.png', '/apple-touch-icon.png', '/fraunces.woff2', '/figtree-700.woff2']) ok((await F(f)).status === 200, 'serves ' + f);
+  for (const f of ['/sw.js', '/manifest.webmanifest', '/icon-192.png', '/apple-touch-icon.png', '/quicksand-500.woff2', '/figtree-700.woff2']) ok((await F(f)).status === 200, 'serves ' + f);
   j = await (await F('/manifest.webmanifest?k=abcdefghijklmnop1234')).json(); ok(j.start_url === '/#k=abcdefghijklmnop1234', 'home-screen icon keeps the key');
   // keys
   r = await F('/api/me', { headers: H('') }); ok(r.status === 401, 'no key: refused');
