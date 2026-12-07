@@ -105,7 +105,7 @@ let PER = { mode: "month", y: new Date().getFullYear(), m: new Date().getMonth()
 
 function render() {
   if (!KEY && !ls.get("solo", false)) return renderWelcome();
-  $("#app").innerHTML = `<header class="top"><div class="topin"><div class="brand"><span style="color:var(--sun)">${TREE}</span><div><b>Scarce Woodwork</b><i>made by hand, with care</i></div></div>
+  $("#app").innerHTML = `<header class="top"><div class="topin"><div class="brand"><span style="color:var(--sun)">${TREE}</span><div><b>Scarce Woodwork</b></div></div>
     <button class="pill" id="pill" data-act="pill" type="button">…</button></div></header>
     <main id="main"></main>
     <nav class="bar"><div class="barin"><button class="tab ${TAB === "stock" ? "on" : ""}" data-act="tab" data-t="stock" type="button">${IC.pieces}Pieces</button>
@@ -574,7 +574,7 @@ function setPill() {
 /* ---------- welcome: join the shop with a code ---------- */
 function renderWelcome() {
   const code = (location.hash.match(/[#&]j=([A-Za-z0-9-]{8,9})/) || [])[1] || ls.get("joinCode", "");
-  $("#app").innerHTML = `<div class="welcome"><span style="color:var(--sun)">${TREE}</span><h1>Scarce Woodwork</h1><div class="tag2">made by hand, with care</div>
+  $("#app").innerHTML = `<div class="welcome"><span style="color:var(--sun)">${TREE}</span><h1 style="margin-bottom:26px">Scarce Woodwork</h1>
    <div class="box"><div class="field"><label for="wName">Your name</label><input class="inp" id="wName" autocapitalize="words" autocomplete="given-name" placeholder="First name"></div>
     <div class="field"><label for="wCode">Invite code</label><input class="inp code" id="wCode" value="${esc(code)}" placeholder="ABCD-EFGH" autocapitalize="characters" autocomplete="off" maxlength="9"></div>
     <div class="err" id="wErr"></div><button class="btn sun" data-act="join" type="button">Join the shop</button>
