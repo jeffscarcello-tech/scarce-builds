@@ -48,9 +48,17 @@ function put(k, id, d, del) {
   OBJ[id] = { id, k, d, u, by: ME ? ME.id : "local", del: !!del };
   Q.add(id); saveAll(); soon();
 }
-const live = k => Object.values(OBJ).filter(o => o.k === k && !o.del).map(o => Object.assign({}, o.d, { id: o.id, _u: o.u }));
+/* How many of a piece are left = how many were made (d.qty) minus every sale of it. Each sale is its own record,
+   so two phones selling at the same time both count. Pieces saved before this (no d.sm) kept the count left in d.qty. */
+function soldMap() { const m = {}; for (const o of Object.values(OBJ)) if (o.k === "sale" && !o.del && o.d.item) m[o.d.item] = (m[o.d.item] || 0) + (num(o.d.qty) || 1); return m; }
+const leftOf = (d, id, m) => Math.max(0, d.sm ? num(d.qty) - ((m || soldMap())[id] || 0) : num(d.qty));
+const view = (o, m) => { const x = Object.assign({}, o.d, { id: o.id, _u: o.u }); if (o.k === "item") x.qty = leftOf(o.d, o.id, m); return x; };
+const live = k => { const m = k === "item" ? soldMap() : null; return Object.values(OBJ).filter(o => o.k === k && !o.del).map(o => view(o, m)); };
 const raw = id => OBJ[id] && !OBJ[id].del ? Object.assign({}, OBJ[id].d) : {};
-const get = id => { const o = OBJ[id]; return o && !o.del ? Object.assign({}, o.d, { id: o.id, _u: o.u }) : null; };
+const get = id => { const o = OBJ[id]; return o && !o.del ? view(o) : null; };
+/* set how many are left (and any other changes) on a piece */
+function setLeft(id, left, extra) { put("item", id, Object.assign(raw(id), extra || {}, { qty: Math.max(0, left) + (soldMap()[id] || 0), sm: 1 })); }
+const ensureSm = id => { const o = OBJ[id]; if (o && !o.del && o.k === "item" && !o.d.sm) setLeft(id, leftOf(o.d, id)); };
 const items = () => live("item"), locs = () => live("loc").sort((a, b) => (a.order || 0) - (b.order || 0) || a.name.localeCompare(b.name)), sales = () => live("sale");
 const settings = () => get("settings") || {};
 const locMap = () => Object.fromEntries(locs().map(l => [l.id, l]));
@@ -165,12 +173,19 @@ function openSheet(html, mount) {
   scrim.className = "scrim"; s.className = "sheet"; s.setAttribute("role", "dialog"); s.innerHTML = '<div class="grab"></div>' + html;
   document.body.append(scrim, s); scrim.onclick = () => closeSheet();
   requestAnimationFrame(() => { scrim.classList.add("on"); s.classList.add("on"); });
-  CUR = { s, scrim }; document.body.style.overflow = "hidden"; hydrate(s); if (mount) mount(s); return s;
+  CUR = { s, scrim }; document.body.style.overflow = "hidden"; hydrate(s); if (mount) mount(s); swipeClose(s); return s;
 }
 function closeSheet(instant) {
   if (!CUR) return; const { s, scrim } = CUR; CUR = null; document.body.style.overflow = "";
   if (instant) { s.remove(); scrim.remove(); return; }
   s.classList.remove("on"); scrim.classList.remove("on"); setTimeout(() => { s.remove(); scrim.remove(); }, 300);
+}
+/* pull a panel down from its top to close it, like other iPhone apps */
+function swipeClose(s) {
+  let y0 = null, dy = 0;
+  s.addEventListener("touchstart", e => { if (s.scrollTop > 0 || e.touches.length > 1 || e.target.closest("input,textarea,.step,.pick,.chips")) { y0 = null; return; } y0 = e.touches[0].clientY; dy = 0; }, { passive: true });
+  s.addEventListener("touchmove", e => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (dy > 0 && s.scrollTop <= 0) { s.style.transition = "none"; s.style.transform = innerWidth < 700 ? `translateY(${dy}px)` : ""; } }, { passive: true });
+  s.addEventListener("touchend", () => { if (y0 == null) return; s.style.transition = ""; if (dy > 110 && innerWidth < 700) { s.style.transform = ""; closeSheet(); } else s.style.transform = ""; y0 = null; });
 }
 const head = t => `<div class="shead"><span class="sp"></span><h2>${t}</h2><button class="x" data-act="close" type="button" aria-label="Close">×</button></div>`;
 const stepper = (id, v, min, max) => `<div class="step" data-min="${min == null ? 1 : min}" data-max="${max || 999}"><button type="button" data-act="step" data-d="-1" aria-label="Less">−</button><b id="${id}">${v}</b><button type="button" data-act="step" data-d="1" aria-label="More">+</button></div>`;
@@ -249,7 +264,8 @@ function formSheet(mode, id, base) {
       const name = s.querySelector("#fName").value.trim().slice(0, 80);
       if (!name) { const n = s.querySelector("#fName"); n.focus(); n.style.borderColor = "var(--red)"; toast("Give the piece a name"); return; }
       const d = Object.assign({}, it || {}, { name, price: num(s.querySelector("#fPrice").value), cost: num(s.querySelector("#fCost").value), qty: +s.querySelector("#fQty").textContent, loc: f.loc, photo: f.photo, cat: s.querySelector("#fCat").value.trim().slice(0, 40), hours: num(s.querySelector("#fHours").value), uses: f.uses.map(u => ({ sup: u.sup, n: u.n })), notes: s.querySelector("#fNotes").value.trim().slice(0, 600), oneOff: s.querySelector("#fOne").checked });
-      delete d.id; delete d._u;
+      delete d.id; delete d._u; d.sm = 1;
+      if (mode === "edit") d.qty += soldMap()[id] || 0;   // "how many" shows what's left; keep what's been sold
       if (mode === "edit") { if (it.loc !== f.loc) d.since = today(); put("item", id, d); closeSheet(); toast("Saved"); }
       else { d.made = today(); d.since = today(); d.addedBy = ME ? ME.name : ""; if (base && base.id) d.from = base.id; const nid = "it" + rid(); put("item", nid, d);
         let low = [];
@@ -292,13 +308,12 @@ function soldSheet(id) {
     s.querySelector("#sPrice").oninput = upd;
     s._confirm = btn => {
       const q = s.querySelector("#sQty") ? +s.querySelector("#sQty").textContent : 1, p = num(s.querySelector("#sPrice").value), date = s.querySelector("#sDate").value || today(), l = get(loc);
-      const sid = "sa" + rid(), cur = get(id), left = Math.max(0, num(cur.qty) - q);
+      const sid = "sa" + rid(); ensureSm(id);
       const sale = { item: id, name: i.name, photo: i.photo || "", cat: i.cat || "", loc: loc, locName: l ? l.name : "In the shop", fee: l ? num(l.fee) : 0, qty: q, price: p, cost: num(i.cost), hours: num(i.hours), rate: num(timeSet().rate), date, by: ME ? ME.name : "" };
       put("sale", sid, sale);
-      const before = Object.assign({}, OBJ[id].d); put("item", id, Object.assign({}, before, { qty: left }));
       const r = btn.getBoundingClientRect(); leaves(r.left + r.width / 2, r.top + r.height / 2);
       closeSheet(); renderMain();
-      toast(`Sold! ${fm(q * profitEach(p, costOf(sale, true), sale.fee))} profit`, () => { put("sale", sid, sale, true); put("item", id, Object.assign({}, OBJ[id].d, { qty: num(OBJ[id].d.qty) + q })); renderMain(); });
+      toast(`Sold! ${fm(q * profitEach(p, costOf(sale, true), sale.fee))} profit`, () => { put("sale", sid, sale, true); renderMain(); });
     };
   });
 }
@@ -316,9 +331,9 @@ function moveSheet(id) {
     ${locs().map(l => `<button class="li" data-to="${l.id}" type="button" ${i.loc === l.id ? "disabled" : ""}><span class="dotbig" style="--c:${l.color}"></span><div class="mid"><b>${esc(l.name)}</b><span>${num(l.fee) ? "Keeps " + num(l.fee) + "%" : "No fee"}</span></div>${i.loc === l.id ? '<span class="muted">Here now</span>' : '<span class="chev">›</span>'}</button>`).join("")}
    </div><div id="mNew" style="margin-top:12px"><button class="btn edit small" type="button" data-mnew>+ New place</button></div>`, s => {
     const go = to => {
-      const n = s.querySelector("#mQty") ? +s.querySelector("#mQty").textContent : q, cur = Object.assign({}, OBJ[id].d), l = get(to);
-      if (n >= num(cur.qty)) put("item", id, Object.assign(cur, { loc: to, since: today() }));
-      else { put("item", id, Object.assign({}, cur, { qty: num(cur.qty) - n })); put("item", "it" + rid(), Object.assign({}, cur, { qty: n, loc: to, since: today(), from: id })); }
+      const n = s.querySelector("#mQty") ? +s.querySelector("#mQty").textContent : q, left = get(id).qty, l = get(to);
+      if (n >= left) put("item", id, Object.assign(raw(id), { loc: to, since: today() }));
+      else { setLeft(id, left - n); put("item", "it" + rid(), Object.assign(raw(id), { qty: n, sm: 1, loc: to, since: today(), from: id })); }
       closeSheet(); renderMain(); toast(`Moved to ${l ? l.name : "the shop"}`);
     };
     s.querySelector("#mList").onclick = e => { const b = e.target.closest("[data-to]"); if (b && !b.disabled) go(b.dataset.to); };
@@ -372,10 +387,10 @@ function saleSheet(sid) {
       const d = Object.assign({}, old || {}, { name, price: num(s.querySelector("#cPrice").value), cost: num(s.querySelector("#cCost").value), qty: q, date: s.querySelector("#cDate").value || today(), loc, locName: l ? l.name : "Direct", fee: l ? num(l.fee) : (old && old.loc === loc ? num(old.fee) : 0), photo, by: old ? old.by : (ME ? ME.name : "") });
       if (!old) d.item = ""; delete d.id; delete d._u;
       /* changing how many sold also changes what's left in stock */
-      if (old && it && q !== num(old.qty)) put("item", it.id, Object.assign({}, OBJ[it.id].d, { qty: Math.max(0, num(it.qty) - (q - num(old.qty))) }));
+      if (old && it) ensureSm(it.id);
       put("sale", sid || "sa" + rid(), d); closeSheet(); renderMain(); toast(old ? "Sale updated" : "Sale recorded");
     };
-    s._unsell = () => { const cur = get(old.item); if (cur) put("item", cur.id, Object.assign({}, OBJ[cur.id].d, { qty: num(cur.qty) + num(old.qty) })); put("sale", sid, OBJ[sid].d, true); closeSheet(); renderMain(); toast("Back in stock"); };
+    s._unsell = () => { ensureSm(old.item); put("sale", sid, OBJ[sid].d, true); closeSheet(); renderMain(); toast("Back in stock"); };
     s._del = btn => { if (!btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = "Tap again to delete"; return; } const d = OBJ[sid].d; put("sale", sid, d, true); closeSheet(); renderMain(); toast("Sale deleted", () => { put("sale", sid, d); renderMain(); }); };
   });
 }
@@ -843,5 +858,5 @@ $("#camIn").onchange = $("#libIn").onchange = e => { const f = e.target.files &&
   setInterval(() => { if (document.visibilityState === "visible" && KEY && (!syncErr || Date.now() - lastTry > 60000)) flush(); }, 10000);
   setTimeout(quietUpdateCheck, 2500);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) { navigator.serviceWorker.register("/sw.js").catch(() => {}); navigator.serviceWorker.addEventListener("controllerchange", () => quietUpdateCheck()); }
-  window.__scarce = { OBJ: () => OBJ, Q: () => Q, PQ: () => PQ, put, get, items, locs, sales, sups, supQty, flush, render, renderMain, saleTotals, profitEach, margin, liveBuild, quietUpdateCheck, reportInfo, reportUrl, setKey, state: () => ({ KEY, ME, SINCE, syncErr, removed, lastSync }) };
+  window.__scarce = { OBJ: () => OBJ, Q: () => Q, PQ: () => PQ, put, get, setLeft, items, locs, sales, sups, supQty, flush, render, renderMain, saleTotals, profitEach, margin, liveBuild, quietUpdateCheck, reportInfo, reportUrl, setKey, state: () => ({ KEY, ME, SINCE, syncErr, removed, lastSync }) };
 })();

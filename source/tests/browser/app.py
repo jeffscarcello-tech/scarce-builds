@@ -33,7 +33,7 @@ def S(page, js): return page.evaluate(js)
 
 with sync_playwright() as p:
     b = p.chromium.launch()
-    mk = lambda: b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=2, has_touch=W < 600, service_workers='block')
+    mk = lambda: b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=2, has_touch=W < 600, service_workers='block', color_scheme='dark' if os.environ.get('DARK') else 'light')
     A = mk(); a = A.new_page(); watch(a, 'main')
     a.goto(BASE + '/#k=' + KEY); a.wait_for_selector('.top')
     ok(a.url.endswith('/#k=' + KEY), 'key stays in the address (Home Screen icons save it)')
@@ -175,6 +175,20 @@ with sync_playwright() as p:
     ok(wait_for(lambda: a.locator('.card', has_text='Maple coasters').count() == 1, 20), 'offline piece reaches the main phone')
     ok(wait_for(lambda: a.locator('.card', has_text='Maple coasters').locator('img.in').count() == 1, 10), 'its photo too')
     ok(wait_for(lambda: S(bp, f"__scarce.get('{sid}').price") == 130 and S(a, f"__scarce.get('{sid}').price") == 130, 20), 'same piece edited on both: newest wins on both phones')
+
+    # ---- both phones sell from the same stock while one has no signal: neither sale is lost
+    cid = S(a, "__scarce.items().find(i=>i.name.startsWith('Maple coasters')).id")
+    a.evaluate(f"__scarce.setLeft('{cid}', 3)"); ok(wait_for(lambda: S(bp, f"__scarce.get('{cid}').qty") == 3, 20), 'second phone sees 3 coasters')
+    B.set_offline(True); bp.evaluate("dispatchEvent(new Event('offline'))")
+    bp.locator('[data-t="stock"]').click(); bp.locator('.card', has_text='Maple coasters').click(); bp.locator('.sheet [data-act="sold"]').click(); bp.locator('[data-act="step"][data-d="1"]').click(); bp.locator('#sBtn').click()
+    a.locator('.card', has_text='Maple coasters').click(); tap(a, '.sheet [data-act="sold"]'); tap(a, '#sBtn'); time.sleep(0.3)
+    B.set_offline(False); bp.evaluate("dispatchEvent(new Event('online'))")
+    ok(wait_for(lambda: S(a, f"__scarce.get('{cid}').qty") == 0 and S(bp, f"__scarce.get('{cid}').qty") == 0, 25), 'sold 2 on one phone and 1 on the other at once: 0 left on both, no sale lost')
+    ok(len([x for x in S(a, '__scarce.sales()') if x['item'] == cid]) == 2, 'both sales recorded')
+    tap(a, '[data-t="sales"]'); a.locator('.li[data-act="sale"]', has_text='Maple coasters').first.click(); tap(a, '[data-act="unsell"]'); time.sleep(0.3)
+    ok(S(a, f"__scarce.get('{cid}').qty") >= 1, 'undoing a sale puts it back in stock'); tap(a, '[data-t="stock"]')
+    box = a.evaluate("(() => { const t = document.querySelector('#toast').getBoundingClientRect(), b = document.querySelector('.bar').getBoundingClientRect(); return [t.bottom, b.top]; })()")
+    ok(box[0] < box[1], 'messages show near the top, away from the buttons')
 
     # ---- supplies: add, quick use, use in a piece, both phones using at once, order list
     tap(a, '[data-t="sup"]'); a.wait_for_selector('.empty'); shot(a, '15-sup-empty')
