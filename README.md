@@ -21,5 +21,6 @@ Serves the app from D1, plus the API: `join`, `me`, `sync`, `photo/<id>` (GET is
 - Tools: `npm i` in a `tools/` folder next to `source/`, from `tools-package.json` (miniflare, esbuild, fonts).
 
 ## Recent changes
+- 2026-12-06 sw-20261206d (v1.3): the manifest link is written with the phone key as the page loads (iPhone reads start_url then), and the join screen can sign in by pasting a private link.
 - 2026-12-06 sw-20261206c (v1.2): the key now stays in the page address, so iPhone Home Screen icons open signed in; solid header with no blur behind open panels; Settings and list text wraps instead of being cut off with "…".
 - 2026-12-06 sw-20261206b (v1.1): first version on the test site. Pieces with photos, places, sales and profit, make again, custom sales, supplies with low-stock alerts and an order list, optional time to build, two-phone sync, update check, report a problem.

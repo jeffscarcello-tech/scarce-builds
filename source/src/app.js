@@ -576,6 +576,7 @@ function renderWelcome() {
     <div class="field"><label for="wCode">Invite code</label><input class="inp code" id="wCode" value="${esc(code)}" placeholder="ABCD-EFGH" autocapitalize="characters" autocomplete="off" maxlength="9"></div>
     <div class="err" id="wErr"></div><button class="btn sun" data-act="join" type="button">Join the shop</button>
     <p class="note" style="color:#cfd8d6;margin:12px 2px 0">Get a code from someone already in the shop: Settings → Add a phone.</p></div>
+   <details class="box keybox" style="margin-top:12px"><summary>Have a private link instead?</summary><div class="field" style="margin-top:10px"><label for="wKey">Paste the whole link</label><input class="inp" id="wKey" placeholder="https://…/#k=…" autocomplete="off" autocapitalize="off"></div><button class="btn sun small" data-act="useKey" type="button">Sign in with this link</button></details>
    <button class="btn ghost" data-act="solo" type="button" style="max-width:380px;margin-top:10px">Look around first (this phone only)</button></div>`;
   setTimeout(() => { const n = $("#wName"); if (n && code) n.focus(); }, 200);
 }
@@ -815,6 +816,8 @@ const ACT = {
   sendReport: () => { location.href = reportUrl($("#repWhat").value, $("#repExp").value); setTimeout(() => toast("If no email opened, write to " + REPORT_TO), 1200); },
   pill: () => { const w = Q.size + PQ.length; if (!KEY) { settingsSheet(); return; } flush(); toast(navigator.onLine === false ? "No signal — changes will sync when you're back online" : w ? "Sending " + w + " change" + (w === 1 ? "" : "s") + "…" : "Everything is synced" + (lastSync ? " (" + agoTxt(lastSync) + ")" : "")); },
   join: () => join(),
+  useKey: () => { const m = $("#wKey").value.trim().match(/k=([A-Za-z0-9_-]{16,128})/) || $("#wKey").value.trim().match(/^([A-Za-z0-9_-]{20,128})$/);
+    if (!m) { $("#wErr").textContent = "That doesn't look like a Scarce Woodwork link"; return; } setKey(m[1]); ME = null; ls.set("phonesAt", 0); render(); flush(); toast("Signed in"); },
   joinNow: () => { closeSheet(); ls.set("solo", null); render(); },
   solo: () => { ls.set("solo", true); render(); },
   full: el => { const id = el.dataset.ph; if (!id) return; const d = document.createElement("div"); d.className = "photo-full"; d.innerHTML = `<img alt="">`; d.onclick = () => d.remove(); document.body.append(d); photoSrc(id).then(src => { d.querySelector("img").src = src; }); }

@@ -10,7 +10,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Scarce">
 <meta name="description" content="Scarce Woodwork — pieces, places and sales">
-<link rel="manifest" href="/manifest.webmanifest?v=__BUILD__">
+<script>/* The Home Screen icon takes its start address from the manifest, read as the page loads: put this phone's key in it from the start */
+(function(){var k="";try{var m=location.hash.match(/[#&]k=([A-Za-z0-9_-]{16,128})/);k=m?m[1]:JSON.parse(localStorage.getItem("sw.key")||'""')}catch(e){}
+document.write('<link rel="manifest" href="/manifest.webmanifest?v=__BUILD__'+(k?"&k="+encodeURIComponent(k):"")+'">')})()</script>
 <link rel="icon" href="/icon.svg?v=__BUILD__" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=__BUILD__">
 <link rel="preload" href="/fraunces.woff2?v=__BUILD__" as="font" type="font/woff2" crossorigin>

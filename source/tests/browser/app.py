@@ -37,6 +37,10 @@ with sync_playwright() as p:
     A = mk(); a = A.new_page(); watch(a, 'main')
     a.goto(BASE + '/#k=' + KEY); a.wait_for_selector('.top')
     ok(a.url.endswith('/#k=' + KEY), 'key stays in the address (Home Screen icons save it)')
+    mh = a.evaluate("document.querySelector('link[rel=manifest]').getAttribute('href')")
+    ok(mh.endswith('&k=' + KEY), 'manifest link carries the key from the first load: ' + mh)
+    man = a.evaluate("fetch(document.querySelector('link[rel=manifest]').href).then(r => r.json())")
+    ok(man['start_url'] == '/#k=' + KEY, 'Home Screen start address has the key: ' + man['start_url'])
     ok(a.locator('.empty h2').inner_text() == 'Your shop is ready', 'empty shop welcome')
     wait_for(lambda: S(a, '__scarce.state().ME') is not None)
     ok(S(a, '__scarce.state().ME.name') == 'Jeff', 'main phone is Jeff')
@@ -236,6 +240,8 @@ with sync_playwright() as p:
     a.keyboard.press('Escape')
 
     # ---- survives a reload with no signal (records stay on the phone)
+    E = mk(); ep = E.new_page(); ep.goto(BASE + '/'); ep.wait_for_selector('.welcome'); ep.locator('.keybox summary').click(); ep.fill('#wKey', a.url); ep.locator('[data-act="useKey"]').click()
+    ok(wait_for(lambda: ep.locator('.card').count() >= 3, 15), 'pasting the private link on the join screen signs in'); E.close()
     # a fresh browser with no storage, opened from the saved address (what a Home Screen icon does), is signed in
     D = mk(); dp = D.new_page(); dp.goto(a.url); dp.wait_for_selector('.top')
     ok(dp.locator('.welcome').count() == 0 and wait_for(lambda: dp.locator('.card').count() >= 3, 15), 'saved address opens signed in with no stored data'); D.close()

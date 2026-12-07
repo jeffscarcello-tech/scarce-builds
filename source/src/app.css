@@ -294,3 +294,4 @@ main.sales{max-width:760px}
 a.btn{text-decoration:none}
 @media (max-width:380px){.tab{font-size:11.5px}.fab{width:58px;height:58px}}
 .suprow .mid b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
+.welcome .keybox summary{cursor:pointer;font-weight:700;color:#cfd8d6;list-style:none}.welcome .keybox summary::-webkit-details-marker{display:none}
