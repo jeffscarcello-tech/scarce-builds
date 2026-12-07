@@ -14,13 +14,11 @@ Inventory and sales app for Scarce Woodwork (Jeff and his wife). It tracks piece
 - Updater Worker `scarce-updater`: TEST_DB, HOOK_SECRET, cron */5. Status page: https://scarce-updater.jeffscarcello.workers.dev
 - GitHub `jeffscarcello-tech/scarce-builds` (public): `test/app.json`, `test/build.txt`, `test/worker.js`, `source/`.
 - Problem reports go to jeffscarcello@gmail.com, with the subject "Scarce Woodwork problem (<build>)".
-- Places set up at the start: Reddens, Social Media, Home (no fee yet).
+- Places set up at the start: Reddens, Social Media, Home. None of them takes a % of sales (Jeff, Dec 2026).
 
 ## Waiting on Jeff
-- Create the empty GitHub repo `scarce-builds` (public), so updates can install by themselves.
-- Then add the GitHub webhook for instant installs: repo → Settings → Webhooks → Add webhook. Payload URL `https://scarce-updater.jeffscarcello.workers.dev/hook`, content type `application/json`, secret = HOOK_SECRET (given in chat), "Just the push event".
+- Add the GitHub webhook for instant installs: repo → Settings → Webhooks → Add webhook. Payload URL `https://scarce-updater.jeffscarcello.workers.dev/hook`, content type `application/json`, secret = HOOK_SECRET (given in chat), "Just the push event".
 - Invite his wife's phone: Settings → Add a phone.
-- Tell me whether Reddens keeps a % of each sale.
 
 ## Parked / ideas (ask before building)
 - Live site.
