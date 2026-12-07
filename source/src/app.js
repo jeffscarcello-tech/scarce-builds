@@ -95,6 +95,7 @@ const idb = (() => { let p; const open = () => p || (p = new Promise((res, rej) 
 const URLS = {};
 async function photoSrc(id) { if (URLS[id]) return URLS[id]; const b = await idb.get(id); if (b) return (URLS[id] = URL.createObjectURL(b)); return "/api/photo/" + id; }
 function hydrate(root) { (root || document).querySelectorAll("img[data-ph]:not([src])").forEach(async img => { img.onload = () => img.classList.add("in"); img.onerror = () => img.remove(); img.src = await photoSrc(img.dataset.ph); }); }
+const photosOf = x => x ? (Array.isArray(x.photos) && x.photos.length ? x.photos.filter(Boolean) : x.photo ? [x.photo] : []) : [];
 const phImg = (photo, thumb) => `<div class="noimg">${TREE}</div>${photo ? `<img data-ph="${esc(photo)}${thumb ? "_t" : ""}" alt="">` : ""}`;
 let photoCb = null;
 function pickPhoto(lib, cb) { photoCb = cb; const el = lib ? $("#libIn") : $("#camIn"); el.value = ""; el.click(); }
@@ -116,7 +117,7 @@ function render() {
   $("#app").innerHTML = `<header class="top"><div class="topin"><div class="brand"><span style="color:var(--sun)">${TREE}</span><div aria-label="Scarce Woodwork"><b>SCARCE</b><small>WOODWORK</small></div></div>
     <button class="pill" id="pill" data-act="pill" type="button">…</button></div></header>
     <main id="main"></main>
-    <nav class="bar"><div class="barin"><button class="tab ${TAB === "stock" ? "on" : ""}" data-act="tab" data-t="stock" type="button">${IC.pieces}Pieces</button>
+    <nav class="bar"><div class="barin"><button class="tab ${TAB === "stock" ? "on" : ""}" data-act="tab" data-t="stock" type="button">${IC.pieces}Pieces<span class="badge hide" id="ordBadge"></span></button>
     <button class="tab ${TAB === "sup" ? "on" : ""}" data-act="tab" data-t="sup" type="button">${IC.box}Supplies<span class="badge hide" id="lowBadge"></span></button>
     <button class="fab" data-act="add" type="button" aria-label="Add">${IC.plus}</button>
     <button class="tab ${TAB === "sales" ? "on" : ""}" data-act="tab" data-t="sales" type="button">${IC.sales}Sales</button>
@@ -128,13 +129,19 @@ function fitTop() { const t = $(".top"); if (!t) return; document.documentElemen
 addEventListener("resize", () => fitTop());
 function renderMain() {
   const m = $("#main"); if (!m) return;
-  if (TAB === "stock" && document.activeElement && document.activeElement.id === "q") { $("#stockbody").innerHTML = stockBody(); hydrate($("#stockbody")); return; }
+  if (TAB === "stock" && PV === "pieces" && document.activeElement && document.activeElement.id === "q") { $("#stockbody").innerHTML = stockBody(); hydrate($("#stockbody")); return; }
   if (TAB === "sup" && document.activeElement && document.activeElement.id === "sq") { $("#supbody").innerHTML = supBody(); hydrate($("#supbody")); lowBadge(); return; }
-  m.className = TAB; m.innerHTML = TAB === "stock" ? stockHTML() : TAB === "sup" ? supHTML() : salesHTML(); hydrate(m); lowBadge();
+  m.className = TAB; m.innerHTML = TAB === "stock" ? stockHTML() : TAB === "sup" ? supHTML() : salesHTML(); hydrate(m); lowBadge(); ordBadge();
 }
 
 /* ---------- pieces ---------- */
+let PV = ls.get("pv", "pieces");
 function stockHTML() {
+  const no = openOrds().length, soon = openOrds().filter(dueSoon).length;
+  const seg = `<div class="seg two"><button class="${PV === "pieces" ? "on" : ""}" data-act="pv" data-v="pieces" type="button">For sale</button><button class="${PV === "orders" ? "on" : ""}" data-act="pv" data-v="orders" type="button">Custom orders${no ? ` <span class="segn ${soon ? "hot" : ""}">${no}</span>` : ""}</button></div>`;
+  return seg + (PV === "orders" ? ordersHTML() : piecesHTML());
+}
+function piecesHTML() {
   const its = items(), L = locMap(), inStock = its.filter(i => num(i.qty) > 0);
   let n = 0, val = 0, pro = 0; for (const i of inStock) { const q = num(i.qty); n += q; val += q * num(i.price); pro += q * profitEach(i.price, costOf(i), feePct(i.loc)); }
   if (!its.length) return `<div class="empty"><span style="color:var(--walnut2)">${TREE}</span><h2 class="serif">Your shop is ready</h2><p>Snap a photo of your first piece, give it a price, and say where it's for sale.</p>
@@ -144,6 +151,7 @@ function stockHTML() {
   const out = its.filter(i => num(i.qty) <= 0).length;
   if (FILTER !== "all" && FILTER !== "shop" && FILTER !== "out" && !L[FILTER]) FILTER = "all";
   return `<div class="summary"><div><b>${n}</b><span>Pieces</span></div><div><b>${fmk(val)}</b><span>If all sell</span></div><div><b class="pos">${fmk(pro)}</b><span>Profit</span></div></div>
+   <button class="btn mktbtn small" data-act="market" type="button">${IC.coin}Market day: tap to sell</button>
    <div class="toolbar"><div class="chips">${chip("all", "All", "", n)}${cnt(i => num(i.qty) > 0 && !L[i.loc]) ? chip("shop", "In the shop", "var(--ink3)", cnt(i => num(i.qty) > 0 && !L[i.loc])) : ""}${locs().map(l => chip(l.id, l.name, l.color, cnt(i => i.loc === l.id && num(i.qty) > 0))).join("")}${out ? chip("out", "Sold out", "", out) : ""}<button class="chip add" data-act="place" type="button">+ Place</button></div></div>
    <label class="search">${IC.search}<input id="q" type="search" placeholder="Search pieces" value="${esc(QS)}" autocomplete="off" enterkeyhint="search"></label>
    <div id="stockbody">${stockBody()}</div>`;
@@ -196,29 +204,34 @@ function itemSheet(id) {
   const l = get(i.loc), fee = l ? num(l.fee) : 0, q = num(i.qty), pe = profitEach(i.price, costOf(i), fee), m = margin(i.price, costOf(i), fee);
   const sold = sales().filter(s => s.item === id), st = saleTotals(sold);
   openSheet(`${head("")}
-   <div class="hero" data-act="full" data-ph="${esc(i.photo || "")}">${phImg(i.photo)}</div>
+   ${galleryHTML(photosOf(i))}
    <h2 class="dname">${esc(i.name)}</h2>
    <div class="tags"><span class="tag" style="--c:${l ? l.color : "var(--ink3)"}"><span class="dot"></span>${q <= 0 ? "Sold out" : l ? esc(l.name) : "In the shop"}</span>${q > 0 ? `<span class="tag">${q} in stock</span>` : ""}${i.cat ? `<span class="tag">${esc(i.cat)}</span>` : ""}${i.oneOff ? `<span class="tag">One of a kind</span>` : ""}</div>
    <div class="stats"><div><b>${fm(costOf(i))}</b><span>Cost</span></div><div><b>${fm(i.price)}</b><span>Price</span></div><div><b style="color:var(--${pe >= 0 ? "green" : "red"})">${fm(pe)}</b><span>Profit</span></div><div><b class="mg ${mgClass(m)}">${num(i.price) ? pct(m) : "—"}</b><span>Margin</span></div></div>
    ${fee || num(i.hours) ? `<p class="note" style="text-align:center;margin:-8px 0 14px">${[fee ? `Profit is after ${esc(l.name)} keeps ${fee}%.` : "", num(i.hours) ? (timeOn() ? `Cost includes ${hrs(i.hours)} of your time (${fm(timeCost(i))}).` : `Took ${hrs(i.hours)} to make.`) : ""].filter(Boolean).join(" ")}</p>` : ""}
    <div class="stack">
     ${q > 0 ? `<button class="btn sold" data-act="sold" data-id="${id}" type="button">${IC.check}Sold</button><div class="btns"><button class="btn move" data-act="move" data-id="${id}" type="button">${IC.move}Move</button><button class="btn edit" data-act="edit" data-id="${id}" type="button">${IC.edit}Edit</button></div>
-     <button class="btn again" data-act="again1" data-id="${id}" type="button">${IC.again}Make another</button>`
+     <div class="btns"><button class="btn again" data-act="again1" data-id="${id}" type="button">${IC.again}Make again</button><button class="btn edit" data-act="sharePiece" data-id="${id}" type="button">${IC.share}Share</button></div>`
     : `<button class="btn again" data-act="again1" data-id="${id}" type="button">${IC.again}Make another</button><button class="btn edit" data-act="edit" data-id="${id}" type="button">${IC.edit}Edit</button>`}
    </div>
    <p class="meta">${q > 0 && l ? (days(i.since) ? `At ${esc(l.name)} for ${days(i.since)} day${days(i.since) === 1 ? "" : "s"}<br>` : `Went to ${esc(l.name)} today<br>`) : ""}${i.made ? `Added ${niceDate(i.made).replace(/^(Today|Yesterday)$/, w => w.toLowerCase())}${i.addedBy ? " by " + esc(i.addedBy) : ""}` : ""}${st.n ? `<br>Sold ${st.n} so far for ${fm(st.rev)} · ${fm(st.profit)} profit` : ""}${i.notes ? `<br><em>${esc(i.notes)}</em>` : ""}</p>`);
 }
 
+/* photos of a piece: swipe sideways when there's more than one */
+function galleryHTML(ps) {
+  if (ps.length < 2) return `<div class="hero" data-act="full" data-ph="${esc(ps[0] || "")}">${phImg(ps[0])}</div>`;
+  return `<div class="gal"><div class="galin" onscroll="const d=this.nextElementSibling.children,k=Math.round(this.scrollLeft/this.clientWidth);for(let j=0;j<d.length;j++)d[j].classList.toggle('on',j===k)">${ps.map(p => `<div class="hero" data-act="full" data-ph="${esc(p)}">${phImg(p)}</div>`).join("")}</div><div class="dots">${ps.map((_, k) => `<i class="${k ? "" : "on"}"></i>`).join("")}</div></div>`;
+}
 /* add a piece: new, make again, or edit */
 function formSheet(mode, id, base) {
   const it = mode === "edit" ? get(id) : null, b = it || base || {};
-  const f = { photo: b.photo || "", name: b.name || "", price: b.price != null && b.price !== "" ? b.price : "", cost: b.cost != null && b.cost !== "" ? b.cost : "", qty: mode === "edit" ? num(b.qty) : 1, loc: b.loc && get(b.loc) ? b.loc : (mode === "new" ? (ls.get("lastLoc", "") && get(ls.get("lastLoc", "")) ? ls.get("lastLoc", "") : "") : ""), cat: b.cat || "", hours: num(b.hours) || "", uses: Array.isArray(b.uses) ? b.uses.filter(u => get(u.sup)).map(u => ({ sup: u.sup, n: num(u.n) })) : [], notes: mode === "edit" ? (b.notes || "") : (b.notes || ""), oneOff: !!b.oneOff };
+  const f = { photos: photosOf(b).slice(0, 6), name: b.name || "", price: b.price != null && b.price !== "" ? b.price : "", cost: b.cost != null && b.cost !== "" ? b.cost : "", qty: mode === "edit" ? num(b.qty) : 1, loc: b.loc && get(b.loc) ? b.loc : (mode === "new" ? (ls.get("lastLoc", "") && get(ls.get("lastLoc", "")) ? ls.get("lastLoc", "") : "") : ""), cat: b.cat || "", hours: num(b.hours) || "", uses: Array.isArray(b.uses) ? b.uses.filter(u => get(u.sup)).map(u => ({ sup: u.sup, n: num(u.n) })) : [], notes: mode === "edit" ? (b.notes || "") : (b.notes || ""), oneOff: !!b.oneOff };
   const cats = [...new Set(items().map(x => x.cat).filter(Boolean))].sort();
   const names = [...new Set(items().map(x => x.name).filter(Boolean))].sort();
   const title = mode === "edit" ? "Edit piece" : mode === "again" ? "Make another" : "New piece";
   const s = openSheet(`${head(title)}
-   <div class="photo-pick ${f.photo ? "has" : ""}" id="pp">${f.photo ? `<img data-ph="${esc(f.photo)}" alt="">` : `<div class="ph-empty">${IC.cam}Tap to take a photo</div>`}</div>
-   <div class="btns" style="margin-bottom:16px"><button class="btn edit small" data-act="snap" type="button">${IC.cam}${f.photo ? "Retake" : "Camera"}</button><button class="btn edit small" data-act="lib" type="button">${IC.img}From photos</button></div>
+   <div class="photo-pick" id="pp"></div><div class="thumbs" id="ppThumbs"></div>
+   <div class="btns" style="margin-bottom:16px"><button class="btn edit small" data-act="snap" type="button">${IC.cam}Camera</button><button class="btn edit small" data-act="lib" type="button">${IC.img}From photos</button></div>
    <div class="field"><label for="fName">Name</label><input class="inp" id="fName" list="nameList" value="${esc(f.name)}" placeholder="e.g. Walnut cutting board" autocomplete="off" autocapitalize="words" enterkeyhint="next"><datalist id="nameList">${names.map(n => `<option value="${esc(n)}">`).join("")}</datalist></div>
    <div class="two"><div class="field"><label for="fPrice">Price</label><div class="money"><input class="inp" id="fPrice" inputmode="decimal" value="${esc(f.price)}" placeholder="0" autocomplete="off"></div></div>
     <div class="field"><label for="fCost">Cost to make</label><div class="money"><input class="inp" id="fCost" inputmode="decimal" value="${esc(f.cost)}" placeholder="0" autocomplete="off"></div></div></div>
@@ -256,14 +269,23 @@ function formSheet(mode, id, base) {
     const up = s.querySelector("#usePick");
     if (up) { up.addEventListener("click", e => { const a = e.target.closest("[data-use]"); if (a) { f.uses.push({ sup: a.dataset.use, n: 1 }); drawUses(); usesChanged(); } });
       s._upd = () => { up.querySelectorAll(".userow").forEach(r => { const u = f.uses[+r.dataset.k]; if (u) u.n = +r.querySelector(".step b").textContent; }); const before = f.uses.length; f.uses = f.uses.filter(u => u.n > 0); if (f.uses.length !== before) drawUses(); usesChanged(); }; }
-    const setPhoto = async file => { const pp = s.querySelector("#pp"); pp.insertAdjacentHTML("beforeend", '<div class="busy">Saving photo…</div>');
-      try { f.photo = await makePhoto(file); pp.className = "photo-pick has"; pp.innerHTML = `<img src="${URLS[f.photo]}" alt="">`; s.querySelector('[data-act="snap"]').innerHTML = IC.cam + "Retake"; } catch (e) { toast("Couldn't read that photo"); pp.querySelector(".busy") && pp.querySelector(".busy").remove(); } };
+    /* up to 6 photos; the first is the main one (on cards and the shared picture). Tap a small one to make it the main photo */
+    const drawPhotos = () => { const pp = s.querySelector("#pp"), th = s.querySelector("#ppThumbs"), m = f.photos[0];
+      pp.className = "photo-pick" + (m ? " has" : ""); pp.innerHTML = m ? `<img data-ph="${esc(m)}" alt="">` : `<div class="ph-empty">${IC.cam}Tap to take a photo</div>`;
+      th.innerHTML = f.photos.length ? f.photos.map((p, k) => `<div class="tb ${k ? "" : "main"}" data-k="${k}"><img data-ph="${esc(p)}_t" alt="">${k ? "" : "<em>Main</em>"}<button type="button" class="rm" data-rm="${k}" aria-label="Remove photo">×</button></div>`).join("") + (f.photos.length < 6 ? `<button type="button" class="tb add" data-addph aria-label="Add a photo">${IC.plus}</button>` : "") : "";
+      hydrate(pp); hydrate(th); };
+    drawPhotos();
+    s.querySelector("#ppThumbs").onclick = e => { const r = e.target.closest("[data-rm]"); if (r) { f.photos.splice(+r.dataset.rm, 1); drawPhotos(); return; }
+      if (e.target.closest("[data-addph]")) { s._photo(false); return; }
+      const t = e.target.closest(".tb[data-k]"); if (t && +t.dataset.k) { const [x] = f.photos.splice(+t.dataset.k, 1); f.photos.unshift(x); drawPhotos(); } };
+    const setPhoto = async file => { if (f.photos.length >= 6) { toast("Up to 6 photos"); return; } const pp = s.querySelector("#pp"); pp.insertAdjacentHTML("beforeend", '<div class="busy">Saving photo…</div>');
+      try { f.photos.push(await makePhoto(file)); drawPhotos(); } catch (e) { toast("Couldn't read that photo"); drawPhotos(); } };
     s._photo = lib => pickPhoto(lib, setPhoto);
-    s.querySelector("#pp").onclick = () => s._photo(false);
+    s.querySelector("#pp").onclick = () => { if (!f.photos.length) s._photo(false); };
     s._save = () => {
       const name = s.querySelector("#fName").value.trim().slice(0, 80);
       if (!name) { const n = s.querySelector("#fName"); n.focus(); n.style.borderColor = "var(--red)"; toast("Give the piece a name"); return; }
-      const d = Object.assign({}, it || {}, { name, price: num(s.querySelector("#fPrice").value), cost: num(s.querySelector("#fCost").value), qty: +s.querySelector("#fQty").textContent, loc: f.loc, photo: f.photo, cat: s.querySelector("#fCat").value.trim().slice(0, 40), hours: num(s.querySelector("#fHours").value), uses: f.uses.map(u => ({ sup: u.sup, n: u.n })), notes: s.querySelector("#fNotes").value.trim().slice(0, 600), oneOff: s.querySelector("#fOne").checked });
+      const d = Object.assign({}, it || {}, { name, price: num(s.querySelector("#fPrice").value), cost: num(s.querySelector("#fCost").value), qty: +s.querySelector("#fQty").textContent, loc: f.loc, photo: f.photos[0] || "", photos: f.photos.slice(), cat: s.querySelector("#fCat").value.trim().slice(0, 40), hours: num(s.querySelector("#fHours").value), uses: f.uses.map(u => ({ sup: u.sup, n: u.n })), notes: s.querySelector("#fNotes").value.trim().slice(0, 600), oneOff: s.querySelector("#fOne").checked });
       delete d.id; delete d._u; d.sm = 1;
       if (mode === "edit") d.qty += soldMap()[id] || 0;   // "how many" shows what's left; keep what's been sold
       if (mode === "edit") { if (it.loc !== f.loc) d.since = today(); put("item", id, d); closeSheet(); toast("Saved"); }
@@ -308,14 +330,17 @@ function soldSheet(id) {
     s.querySelector("#sPrice").oninput = upd;
     s._confirm = btn => {
       const q = s.querySelector("#sQty") ? +s.querySelector("#sQty").textContent : 1, p = num(s.querySelector("#sPrice").value), date = s.querySelector("#sDate").value || today(), l = get(loc);
-      const sid = "sa" + rid(); ensureSm(id);
-      const sale = { item: id, name: i.name, photo: i.photo || "", cat: i.cat || "", loc: loc, locName: l ? l.name : "In the shop", fee: l ? num(l.fee) : 0, qty: q, price: p, cost: num(i.cost), hours: num(i.hours), rate: num(timeSet().rate), date, by: ME ? ME.name : "" };
-      put("sale", sid, sale);
       const r = btn.getBoundingClientRect(); leaves(r.left + r.width / 2, r.top + r.height / 2);
-      closeSheet(); renderMain();
-      toast(`Sold! ${fm(q * profitEach(p, costOf(sale, true), sale.fee))} profit`, () => { put("sale", sid, sale, true); renderMain(); });
+      const { sid, sale } = recordSale(id, q, p, loc, date);
+      closeSheet(); renderMain(); if (MKT) drawMarket();
+      toast(`Sold! ${fm(q * profitEach(p, costOf(sale, true), sale.fee))} profit`, () => { put("sale", sid, sale, true); renderMain(); if (MKT) drawMarket(); });
     };
   });
+}
+function recordSale(id, q, p, loc, date) {
+  const i = get(id), l = get(loc), sid = "sa" + rid(); ensureSm(id);
+  const sale = { item: id, name: i.name, photo: i.photo || "", cat: i.cat || "", loc: loc || "", locName: l ? l.name : "In the shop", fee: l ? num(l.fee) : 0, qty: q, price: p, cost: num(i.cost), hours: num(i.hours), rate: num(timeSet().rate), date: date || today(), by: ME ? ME.name : "" };
+  put("sale", sid, sale); return { sid, sale };
 }
 function leaves(x, y) { for (let k = 0; k < 16; k++) { const e = document.createElement("i"); e.className = "leaf"; const a = Math.random() * Math.PI * 2, d = 60 + Math.random() * 110;
   e.style.cssText = `left:${x}px;top:${y}px;--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 40}px;--rot:${Math.random() * 540 - 270}deg;background:${["#FFE12B", "#7ED68E", "#9A6A43", "#F5D21E"][k % 4]}`;
@@ -348,6 +373,7 @@ function addSheet() {
     <button class="choice new" data-act="new" type="button"><span class="ic">${IC.cam}</span><div><b>New piece</b><span>Take a photo, add a price</span></div></button>
     <button class="choice again" data-act="againList" type="button"><span class="ic">${IC.again}</span><div><b>Make again</b><span>Copy something you've made before</span></div></button>
     <button class="choice sale" data-act="customSale" type="button"><span class="ic">${IC.coin}</span><div><b>Record a sale</b><span>A custom order or something not in your list</span></div></button>
+    <button class="choice ordc" data-act="newOrd" type="button"><span class="ic">${IC.list}</span><div><b>Custom order</b><span>Someone ordered something special</span></div></button>
     <button class="choice sup" data-act="newSup" type="button"><span class="ic">${IC.box}</span><div><b>Add a supply</b><span>Laser blanks, parts, finishes</span></div></button>
    </div>`);
 }
@@ -654,7 +680,7 @@ function reportInfo() {
   const ios = ua.match(/OS (\d+)[_.](\d+)/), and = ua.match(/Android ([\d.]+)/), os = ios && /iPhone|iPad/.test(ua) ? "iOS " + ios[1] + "." + ios[2] : and ? "Android " + and[1] : "";
   const inst = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone ? "home-screen app" : "browser";
   return ["Build: " + APP_BUILD + " (v" + APP_LABEL + ")", "Device: " + dev + (os ? " (" + os + ")" : ""), "Opened as: " + inst, "Screen: " + screen.width + "x" + screen.height + ", window " + innerWidth + "x" + innerHeight, "Page: " + TAB, "Online: " + (navigator.onLine === false ? "no" : "yes"),
-    "Pieces / places / sales / supplies: " + items().length + " / " + locs().length + " / " + sales().length + " / " + sups().length, "Waiting to sync: " + (Q.size + PQ.length) + " · Last sync: " + (lastSync ? agoTxt(lastSync) : "never") + " · Phone: " + (ME ? ME.name : "not joined"), "Time: " + new Date().toString(), "Browser: " + ua].join("\n");
+    "Pieces / places / sales / supplies / orders: " + items().length + " / " + locs().length + " / " + sales().length + " / " + sups().length + " / " + ords().length, "Waiting to sync: " + (Q.size + PQ.length) + " · Last sync: " + (lastSync ? agoTxt(lastSync) : "never") + " · Phone: " + (ME ? ME.name : "not joined"), "Time: " + new Date().toString(), "Browser: " + ua].join("\n");
 }
 function reportUrl(what, expected) {
   const clean = v => String(v || "").trim().replace(/\s*[\r\n]+\s*/g, " / ").slice(0, 1000);
@@ -773,6 +799,165 @@ function csvSups() {
   download("Scarce Woodwork supplies " + today() + ".csv", csv(r), "text/csv");
 }
 
+
+/* ---------- a ready-to-post picture of a piece: photo, name, price and the logo ---------- */
+function loadImg(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; }); }
+function wrapLines(g, text, max, lines) { const words = String(text).split(/\s+/), out = []; let cur = "";
+  for (const w of words) { const t = cur ? cur + " " + w : w; if (g.measureText(t).width <= max || !cur) cur = t; else { out.push(cur); cur = w; } } if (cur) out.push(cur);
+  if (out.length > lines) { out.length = lines; let last = out[lines - 1]; while (g.measureText(last + "…").width > max && last.length) last = last.slice(0, -1); out[lines - 1] = last + "…"; } return out; }
+async function sharePicture(i, withPrice) {
+  const W = 1080, H = 1350, PH = 1080, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  try { await Promise.all(["500 60px Quicksand", "700 60px Quicksand", "600 30px Quicksand"].map(f => document.fonts.load(f))); } catch (e) {}
+  g.fillStyle = "#0E3040"; g.fillRect(0, 0, W, H);
+  const ph = photosOf(i)[0];
+  if (ph) { try { const im = await loadImg(await photoSrc(ph)); const sc = Math.max(W / im.width, PH / im.height), w = im.width * sc, h = im.height * sc; g.drawImage(im, (W - w) / 2, (PH - h) / 2, w, h); } catch (e) {} }
+  else { g.fillStyle = "#16394B"; g.fillRect(0, 0, W, PH); }
+  /* the tree, from the logo */
+  const tree = (x, y, s, col) => { g.save(); g.translate(x, y); g.scale(s, s); g.translate(-533, -530); g.strokeStyle = col; g.lineCap = "round";
+    g.lineWidth = 61; g.beginPath(); g.arc(533, 438, 319.5, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.moveTo(533, 313); g.lineTo(533, 947); g.stroke();
+    g.lineWidth = 47; g.beginPath(); g.moveTo(416, 451); g.lineTo(533, 568); g.moveTo(627, 384); g.lineTo(533, 478); g.moveTo(677, 520); g.lineTo(533, 664); g.stroke(); g.restore(); };
+  const pad = 64, band = H - PH;
+  g.textBaseline = "alphabetic"; g.fillStyle = "#FFFFFF"; g.font = "700 58px Quicksand, sans-serif";
+  const priceTxt = withPrice && num(i.price) ? fm(i.price) : "";
+  g.font = "700 76px Quicksand, sans-serif"; const pw = priceTxt ? g.measureText(priceTxt).width : 0;
+  g.font = "700 56px Quicksand, sans-serif"; const lines = wrapLines(g, i.name, W - pad * 2 - (pw ? pw + 40 : 0), 2);
+  const top = PH + (lines.length > 1 ? 74 : 96);
+  lines.forEach((t, k) => g.fillText(t, pad, top + k * 64));
+  if (priceTxt) { g.fillStyle = "#FFE12B"; g.font = "700 76px Quicksand, sans-serif"; g.textAlign = "right"; g.fillText(priceTxt, W - pad, PH + 104); g.textAlign = "left"; }
+  tree(pad + 36, H - 82, 0.105, "#FFE12B");
+  g.fillStyle = "#7ED68E"; g.font = "500 46px Quicksand, sans-serif"; g.fillText("SCARCE", pad + 98, H - 86);
+  g.font = "500 21px Quicksand, sans-serif"; let x = pad + 100; for (const ch of "WOODWORK") { g.fillText(ch, x, H - 52); x += 21.2; }
+  if (i.oneOff) { g.font = "600 28px Quicksand, sans-serif"; g.fillStyle = "#FFE12B"; g.textAlign = "right"; g.fillText("One of a kind", W - pad, H - 60); g.textAlign = "left"; }
+  return await new Promise(r => c.toBlob(r, "image/jpeg", 0.92));
+}
+function shareSheet(id) {
+  const i = get(id); if (!i) return; let withPrice = true, blob = null;
+  const s = openSheet(`${head("Share")}
+   <div class="sharepv"><img id="shImg" alt="Picture to post"><div class="busy" id="shBusy">Making the picture…</div></div>
+   <label class="toggle" style="margin:12px 0"><input type="checkbox" id="shPrice" checked> Show the price</label>
+   <button class="btn navy" data-act="doShare" type="button">${IC.share}Share or save the picture</button>
+   <p class="note" style="text-align:center;margin-top:10px">Post it to Facebook or Instagram, or save it to your photos.</p>`, s => {
+    const make = async () => { s.querySelector("#shBusy").classList.remove("hide"); blob = await sharePicture(i, withPrice); const im = s.querySelector("#shImg"); if (im.src) URL.revokeObjectURL(im.src); im.src = URL.createObjectURL(blob); s.querySelector("#shBusy").classList.add("hide"); };
+    s.querySelector("#shPrice").onchange = e => { withPrice = e.target.checked; make(); };
+    make();
+    s._share = async () => { if (!blob) return; const name = i.name.replace(/[^A-Za-z0-9 _-]/g, "").trim() || "Scarce Woodwork", file = new File([blob], name + ".jpg", { type: "image/jpeg" });
+      const text = i.name + (withPrice && num(i.price) ? " · " + fm(i.price) : "") + " · Scarce Woodwork";
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text }); } catch (e) {} return; }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.append(a); a.click(); setTimeout(() => a.remove(), 1000); toast("Picture saved"); };
+  });
+}
+
+/* ---------- custom orders: who, what, deposit, due date; picked up = a sale ---------- */
+const ords = () => live("ord");
+const openOrds = () => ords().filter(o => o.status !== "done");
+const dueIn = o => o.due ? Math.round((new Date(o.due + "T12:00") - new Date(today() + "T12:00")) / 864e5) : 999;   // days until due (negative = late)
+const dueSoon = o => o.status !== "done" && o.due && dueIn(o) <= 3;
+function dueTxt(o) { if (!o.due) return "No due date"; const n = dueIn(o); if (n < 0) return (-n) + " day" + (n === -1 ? "" : "s") + " late"; if (n === 0) return "Due today"; if (n === 1) return "Due tomorrow"; if (n < 7) return "Due in " + n + " days"; return "Due " + niceDate(o.due); }
+const owing = o => Math.max(0, num(o.price) - num(o.deposit));
+const ST = { todo: ["To make", "var(--amber)"], ready: ["Ready for pickup", "var(--blue)"], done: ["Picked up", "var(--green)"] };
+let ORDSHOWDONE = false;
+function ordersHTML() {
+  const all = ords(), open = all.filter(o => o.status !== "done"), soon = open.filter(dueSoon).length, owe = open.reduce((a, o) => a + owing(o), 0);
+  if (!all.length) return `<div class="empty"><span style="color:var(--walnut2)">${TREE}</span><h2 class="serif">Custom orders</h2><p>Keep track of who ordered what, any deposit, and when it's due. When it's picked up, it goes into your sales.</p>
+    <div style="max-width:320px;margin:0 auto"><button class="btn navy" data-act="newOrd" type="button">${IC.plus}Add a custom order</button></div></div>`;
+  const row = o => { const late = o.status !== "done" && o.due && dueIn(o) < 0;
+    return `<button class="li ordrow" data-act="ord" data-id="${o.id}" type="button" style="--c:${ST[o.status || "todo"][1]}"><div class="th">${phImg(o.photo, true)}</div><div class="mid"><b>${esc(o.what || "Custom order")}</b><span>${esc(o.who || "")}${o.status === "done" ? (o.picked ? " · picked up " + niceDate(o.picked).replace(/^(Today|Yesterday)$/, w => w.toLowerCase()) : "") : ` · <em class="${late ? "late" : dueSoon(o) ? "soon" : ""}">${dueTxt(o)}</em>`}</span></div>
+      <div class="end"><b>${fm(o.price)}</b><span class="${owing(o) && o.status !== "done" ? "owe" : "muted"}">${o.status === "done" ? "Paid" : owing(o) ? "owes " + fm(owing(o)) : "Paid"}</span></div></button>`; };
+  const group = (st, list) => list.length ? `<div class="rule">${ST[st][0]} · ${list.length}</div><div class="list">${list.map(row).join("")}</div>` : "";
+  const byDue = (a, b) => (a.due || "9999").localeCompare(b.due || "9999");
+  const done = all.filter(o => o.status === "done").sort((a, b) => (b.picked || "").localeCompare(a.picked || ""));
+  return `<div class="summary"><div><b>${open.length}</b><span>Open</span></div><div><b class="${soon ? "neg" : ""}">${soon}</b><span>Due soon</span></div><div><b>${fmk(owe)}</b><span>Still owed</span></div></div>
+   <button class="btn sun small" data-act="newOrd" type="button" style="margin-bottom:4px">${IC.plus}New custom order</button>
+   ${group("todo", open.filter(o => (o.status || "todo") === "todo").sort(byDue))}${group("ready", open.filter(o => o.status === "ready").sort(byDue))}
+   ${done.length ? `<div class="rule">Picked up · ${done.length}</div>${ORDSHOWDONE ? `<div class="list">${done.map(row).join("")}</div>` : `<button class="btn ghost" data-act="ordDone" type="button">Show picked-up orders</button>`}` : ""}`;
+}
+function ordSheet(id) {
+  const o = get(id); if (!o) return; const st = o.status || "todo";
+  openSheet(`${head("")}
+   ${o.photo ? `<div class="hero" style="aspect-ratio:16/10" data-act="full" data-ph="${esc(o.photo)}">${phImg(o.photo)}</div>` : ""}
+   <h2 class="dname">${esc(o.what || "Custom order")}</h2>
+   <div class="tags"><span class="tag" style="--c:${ST[st][1]}"><span class="dot"></span>${ST[st][0]}</span>${st !== "done" ? `<span class="tag" style="--c:${dueIn(o) < 0 ? "var(--red)" : dueSoon(o) ? "var(--amber)" : "var(--ink3)"}"><span class="dot"></span>${dueTxt(o)}</span>` : ""}</div>
+   <div class="stats"><div><b>${fm(o.price)}</b><span>Price</span></div><div><b>${fm(o.deposit)}</b><span>Deposit</span></div><div><b class="${owing(o) && st !== "done" ? "neg" : ""}">${st === "done" ? fm(0) : fm(owing(o))}</b><span>Owing</span></div><div><b style="color:var(--green)">${fm(num(o.price) - num(o.cost))}</b><span>Profit</span></div></div>
+   <div class="list" style="margin-bottom:14px"><div class="li"><div class="mid"><b>${esc(o.who || "Customer")}</b><span>${esc(o.contact || "No contact saved")}</span></div>${o.contact && /[0-9]{7}/.test(o.contact.replace(/\D/g, "")) ? `<a class="btn edit small" style="width:auto" href="sms:${esc(o.contact.replace(/[^0-9+]/g, ""))}">Text</a>` : ""}</div></div>
+   <div class="stack">
+    ${st === "todo" ? `<button class="btn move" data-act="ordStatus" data-id="${id}" data-st="ready" type="button">${IC.check}It's made: ready for pickup</button>` : ""}
+    ${st !== "done" ? `<button class="btn sold" data-act="ordPicked" data-id="${id}" type="button">${IC.check}Picked up${owing(o) ? " · got " + fm(owing(o)) : ""}</button>` : ""}
+    ${st === "ready" ? `<button class="btn ghost" data-act="ordStatus" data-id="${id}" data-st="todo" type="button">Move back to To make</button>` : ""}
+    <button class="btn edit" data-act="editOrd" data-id="${id}" type="button">${IC.edit}Edit</button>
+   </div>
+   <p class="meta">${o.created ? "Ordered " + niceDate(o.created).replace(/^(Today|Yesterday)$/, w => w.toLowerCase()) + (o.by ? " · taken by " + esc(o.by) : "") : ""}${o.picked ? "<br>Picked up " + niceDate(o.picked).replace(/^(Today|Yesterday)$/, w => w.toLowerCase()) : ""}${o.notes ? `<br><em>${esc(o.notes)}</em>` : ""}</p>`);
+}
+function ordForm(id) {
+  const o = id ? get(id) : null, f = { photo: o ? o.photo || "" : "" };
+  openSheet(`${head(o ? "Edit order" : "New custom order")}
+   <div class="field"><label for="oWhat">What they ordered</label><input class="inp" id="oWhat" value="${esc(o ? o.what || "" : "")}" placeholder="e.g. Family name sign, walnut, 24 inch" autocapitalize="sentences" autocomplete="off"></div>
+   <div class="two"><div class="field"><label for="oWho">Customer</label><input class="inp" id="oWho" value="${esc(o ? o.who || "" : "")}" placeholder="Name" autocapitalize="words" autocomplete="off"></div>
+    <div class="field"><label for="oContact">Phone or contact</label><input class="inp" id="oContact" value="${esc(o ? o.contact || "" : "")}" placeholder="Phone, Facebook…" autocomplete="off"></div></div>
+   <div class="two"><div class="field"><label for="oPrice">Price</label><div class="money"><input class="inp" id="oPrice" inputmode="decimal" value="${o && num(o.price) ? num(o.price) : ""}" placeholder="0"></div></div>
+    <div class="field"><label for="oDep">Deposit paid</label><div class="money"><input class="inp" id="oDep" inputmode="decimal" value="${o && num(o.deposit) ? num(o.deposit) : ""}" placeholder="0"></div></div></div>
+   <div class="two"><div class="field"><label for="oDue">Due date</label><input class="inp" id="oDue" type="date" value="${esc(o ? o.due || "" : "")}"></div>
+    <div class="field"><label for="oCost">Cost to make <span class="opt">optional</span></label><div class="money"><input class="inp" id="oCost" inputmode="decimal" value="${o && num(o.cost) ? num(o.cost) : ""}" placeholder="0"></div></div></div>
+   <details class="more"${f.photo || (o && o.notes) ? " open" : ""}><summary>Photo and notes</summary>
+    <div class="photo-pick ${f.photo ? "has" : ""}" id="pp" style="aspect-ratio:16/10">${f.photo ? `<img data-ph="${esc(f.photo)}" alt="">` : `<div class="ph-empty">${IC.cam}A sketch, a sample, or the finished piece</div>`}</div>
+    <div class="btns" style="margin-bottom:14px"><button class="btn edit small" data-act="snap" type="button">${IC.cam}Camera</button><button class="btn edit small" data-act="lib" type="button">${IC.img}From photos</button></div>
+    <div class="field"><label for="oNotes">Notes</label><textarea class="inp" id="oNotes" placeholder="Wording, font, size, finish, how they'll pay the rest…">${esc(o ? o.notes || "" : "")}</textarea></div></details>
+   <div class="sticky"><button class="btn navy" data-act="saveOrd" type="button">${IC.check}${o ? "Save changes" : "Save order"}</button>${o ? `<button class="btn danger" data-act="delOrd" type="button">Delete this order</button>` : ""}</div>`, s => {
+    if (!o) setTimeout(() => s.querySelector("#oWhat").focus(), 300);
+    const setPhoto = async file => { const pp = s.querySelector("#pp"); try { f.photo = await makePhoto(file); pp.className = "photo-pick has"; pp.innerHTML = `<img src="${URLS[f.photo]}" alt="">`; } catch (e) { toast("Couldn't read that photo"); } };
+    s._photo = lib => pickPhoto(lib, setPhoto); s.querySelector("#pp").onclick = () => s._photo(false);
+    s._save = () => { const what = s.querySelector("#oWhat").value.trim().slice(0, 100); if (!what) { s.querySelector("#oWhat").focus(); toast("Say what they ordered"); return; }
+      const nid = id || "or" + rid();
+      put("ord", nid, Object.assign(id ? raw(id) : { status: "todo", created: today(), by: ME ? ME.name : "" }, { what, who: s.querySelector("#oWho").value.trim().slice(0, 50), contact: s.querySelector("#oContact").value.trim().slice(0, 80), price: num(s.querySelector("#oPrice").value), deposit: num(s.querySelector("#oDep").value), due: s.querySelector("#oDue").value || "", cost: num(s.querySelector("#oCost").value), notes: s.querySelector("#oNotes").value.trim().slice(0, 600), photo: f.photo }));
+      closeSheet(); renderMain(); toast(id ? "Order saved" : "Order added"); };
+    s._del = btn => { if (!btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = "Tap again to delete"; return; } const d = OBJ[id].d; put("ord", id, d, true); closeSheet(); renderMain(); toast("Order deleted", () => { put("ord", id, d); renderMain(); }); };
+  });
+}
+function ordPicked(id, btn) {
+  const o = get(id); if (!o) return; const sid = "sa" + rid();
+  const sale = { item: "", order: id, name: o.what || "Custom order", photo: o.photo || "", cat: "Custom order", loc: "", locName: "Custom order", fee: 0, qty: 1, price: num(o.price), cost: num(o.cost), date: today(), by: ME ? ME.name : "" };
+  const before = raw(id); put("sale", sid, sale); put("ord", id, Object.assign(raw(id), { status: "done", picked: today(), sale: sid }));
+  if (btn) { const r = btn.getBoundingClientRect(); leaves(r.left + r.width / 2, r.top + r.height / 2); }
+  closeSheet(); renderMain(); toast("Picked up · " + fm(o.price) + " added to sales", () => { put("sale", sid, sale, true); put("ord", id, before); renderMain(); });
+}
+function ordBadge() { const b = $("#ordBadge"); if (!b) return; const n = openOrds().filter(dueSoon).length; b.textContent = n; b.classList.toggle("hide", !n); }
+
+/* ---------- market day: a full screen of photos, tap one to sell it; today's totals up top; screen stays on ---------- */
+let MKT = null, wake = null;
+function openMarket() {
+  const L = locs(), its = items().filter(i => num(i.qty) > 0), count = id => its.filter(i => i.loc === id).length;
+  const best = L.slice().sort((a, b) => count(b.id) - count(a.id))[0];
+  MKT = { loc: ls.get("mktLoc", best ? best.id : "all"), ask: false };
+  if (MKT.loc !== "all" && MKT.loc !== "" && !get(MKT.loc)) MKT.loc = "all";
+  const el = document.createElement("div"); el.className = "market"; el.id = "market"; document.body.append(el); document.body.style.overflow = "hidden"; document.body.classList.add("mkt");
+  try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then(w => { wake = w; }).catch(() => {}); } catch (e) {}
+  drawMarket();
+}
+function closeMarket() { const el = $("#market"); if (el) el.remove(); MKT = null; document.body.classList.remove("mkt"); document.body.style.overflow = ""; try { if (wake) wake.release(); } catch (e) {} wake = null; renderMain(); }
+function drawMarket() {
+  const el = $("#market"); if (!el || !MKT) return;
+  const at = MKT.loc, its = items().filter(i => num(i.qty) > 0 && (at === "all" || (at === "" ? !get(i.loc) : i.loc === at))).sort((a, b) => a.name.localeCompare(b.name));
+  const tsales = sales().filter(x => x.date === today() && (at === "all" || x.loc === at)), t = saleTotals(tsales);
+  const chip = (id, label, c) => `<button class="chip ${at === id ? "on" : ""}" data-mloc="${esc(id)}" type="button"${c ? ` style="--c:${c}"` : ""}>${c ? '<span class="dot"></span>' : ""}${esc(label)}</button>`;
+  el.innerHTML = `<div class="mhead"><div class="mtitle"><span style="color:var(--sun)">${TREE}</span><div><b>Market day</b><small>${niceDate(today())}</small></div></div><button class="btn sun small" data-mclose type="button" style="width:auto">Done</button></div>
+   <div class="mtot"><div><b>${t.n}</b><span>Sold today</span></div><div><b>${fm(Math.round(t.rev))}</b><span>Sales</span></div><div><b class="pos">${fm(Math.round(t.profit))}</b><span>Profit</span></div></div>
+   <div class="chips mchips">${chip("all", "Everything")}${locs().map(l => chip(l.id, l.name, l.color)).join("")}${chip("", "In the shop", "var(--ink3)")}</div>
+   <label class="mask"><input type="checkbox" id="mAsk" ${MKT.ask ? "checked" : ""}> Ask the price each time (for discounts)</label>
+   ${its.length ? `<div class="mgrid">${its.map(i => `<button class="mtile" data-msell="${i.id}" type="button"><div class="ph">${phImg(i.photo, true)}${num(i.qty) > 1 ? `<span class="qty">×${num(i.qty)}</span>` : ""}</div><div class="mt"><b>${esc(i.name)}</b><span>${fm(i.price)}</span></div></button>`).join("")}</div>
+     <p class="note" style="text-align:center;margin:14px 0 30px">Tap a piece when it sells. Undo is right there if you tap the wrong one.</p>`
+   : `<div class="empty"><p>Nothing for sale ${at === "all" ? "yet" : "here"}. Pick another place above.</p></div>`}`;
+  hydrate(el);
+  el.onclick = e => {
+    if (e.target.closest("[data-mclose]")) { closeMarket(); return; }
+    const c = e.target.closest("[data-mloc]"); if (c) { MKT.loc = c.dataset.mloc; ls.set("mktLoc", MKT.loc); drawMarket(); return; }
+    const t = e.target.closest("[data-msell]"); if (!t) return; const id = t.dataset.msell, i = get(id); if (!i || num(i.qty) <= 0) return;
+    if (MKT.ask) { soldSheet(id); return; }
+    const r = t.getBoundingClientRect(); leaves(r.left + r.width / 2, r.top + r.height / 2);
+    const { sid, sale } = recordSale(id, 1, num(i.price), i.loc && get(i.loc) ? i.loc : "", today());
+    drawMarket(); toast(`Sold ${i.name} · ${fm(i.price)}`, () => { put("sale", sid, sale, true); drawMarket(); });
+  };
+  el.querySelector("#mAsk").onchange = e => { MKT.ask = e.target.checked; };
+}
+
 /* ---------- taps ---------- */
 const ACT = {
   close: () => closeSheet(),
@@ -794,6 +979,18 @@ const ACT = {
   step: el => { const box = el.closest(".step"), b = box.querySelector("b"); let v = +b.textContent + +el.dataset.d; v = Math.max(+box.dataset.min, Math.min(+box.dataset.max || 999, v)); b.textContent = v; if (CUR && CUR.s._upd) CUR.s._upd(); },
   customSale: () => saleSheet(null),
   newSup: () => supForm(null),
+  pv: el => { PV = el.dataset.v; ls.set("pv", PV); renderMain(); },
+  newOrd: () => { if (TAB !== "stock" || PV !== "orders") { TAB = "stock"; PV = "orders"; ls.set("tab", TAB); ls.set("pv", PV); render(); } ordForm(null); },
+  ord: el => ordSheet(el.dataset.id),
+  editOrd: el => ordForm(el.dataset.id),
+  saveOrd: () => CUR && CUR.s._save && CUR.s._save(),
+  delOrd: el => CUR && CUR.s._del && CUR.s._del(el),
+  ordStatus: el => { put("ord", el.dataset.id, Object.assign(raw(el.dataset.id), { status: el.dataset.st })); closeSheet(); renderMain(); toast(el.dataset.st === "ready" ? "Ready for pickup" : "Moved back to To make"); },
+  ordPicked: el => ordPicked(el.dataset.id, el),
+  ordDone: () => { ORDSHOWDONE = true; renderMain(); },
+  market: () => openMarket(),
+  sharePiece: el => shareSheet(el.dataset.id),
+  doShare: () => CUR && CUR.s._share && CUR.s._share(),
   sup: el => supSheet(el.dataset.id),
   editSup: el => supForm(el.dataset.id),
   saveSup: () => CUR && CUR.s._save && CUR.s._save(),
@@ -842,7 +1039,7 @@ const ACT = {
 };
 document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if (!el || el.disabled) return; const f = ACT[el.dataset.act]; if (f) { e.preventDefault(); f(el, e); } });
 document.addEventListener("input", e => { if (e.target.id === "q") { QS = e.target.value; $("#stockbody").innerHTML = stockBody(); hydrate($("#stockbody")); } if (e.target.id === "sq") { SQS = e.target.value; $("#supbody").innerHTML = supBody(); hydrate($("#supbody")); } });
-document.addEventListener("keydown", e => { if (e.key === "Escape") { const f = $(".photo-full"); if (f) f.remove(); else closeSheet(); } if (e.key === "Enter" && e.target.id === "wCode") join(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { const f = $(".photo-full"); if (f) f.remove(); else if (CUR) closeSheet(); else if (MKT) closeMarket(); } if (e.key === "Enter" && e.target.id === "wCode") join(); });
 $("#camIn").onchange = $("#libIn").onchange = e => { const f = e.target.files && e.target.files[0]; if (f && photoCb) photoCb(f); };
 
 /* ---------- boot ---------- */
@@ -858,5 +1055,5 @@ $("#camIn").onchange = $("#libIn").onchange = e => { const f = e.target.files &&
   setInterval(() => { if (document.visibilityState === "visible" && KEY && (!syncErr || Date.now() - lastTry > 60000)) flush(); }, 10000);
   setTimeout(quietUpdateCheck, 2500);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) { navigator.serviceWorker.register("/sw.js").catch(() => {}); navigator.serviceWorker.addEventListener("controllerchange", () => quietUpdateCheck()); }
-  window.__scarce = { OBJ: () => OBJ, Q: () => Q, PQ: () => PQ, put, get, setLeft, items, locs, sales, sups, supQty, flush, render, renderMain, saleTotals, profitEach, margin, liveBuild, quietUpdateCheck, reportInfo, reportUrl, setKey, state: () => ({ KEY, ME, SINCE, syncErr, removed, lastSync }) };
+  window.__scarce = { OBJ: () => OBJ, Q: () => Q, PQ: () => PQ, put, get, setLeft, ords, sharePicture, items, locs, sales, sups, supQty, flush, render, renderMain, saleTotals, profitEach, margin, liveBuild, quietUpdateCheck, reportInfo, reportUrl, setKey, state: () => ({ KEY, ME, SINCE, syncErr, removed, lastSync }) };
 })();

@@ -1,7 +1,7 @@
 // Scarce Woodwork site Worker (loader) — serves the app installed in D1 by scarce-updater,
 // keeps the shop's pieces, places, sales and photos, and keeps every phone in step.
 // Settings you might change are right here:
-const LOADER = 'l2';
+const LOADER = 'l3';
 const APP_KIND = 'scarce';
 const MAIN_NAME_DEFAULT = 'Jeff';      // the name shown for the main phone (or set MAIN_NAME in Cloudflare)
 const MAX_PHONES = 10;                 // phones that can join the shop
@@ -20,7 +20,7 @@ const rand = (n, abc) => { abc = abc || 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklm
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no look-alikes (0/O, 1/I/L)
 const ID_RE = /^[A-Za-z0-9_-]{6,40}$/;
 const PHOTO_RE = /^p[A-Za-z0-9]{19,39}(_t)?$/;
-const KINDS = ['item', 'sale', 'loc', 'set', 'sup', 'adj'];
+const KIND_RE = /^[a-z]{2,8}$/;   // record kinds: item, sale, loc, set, sup, adj, ord (new kinds need no Worker change)
 const cleanName = s => String(s || '').replace(/[<>]/g, '').trim().slice(0, 30);
 
 let ready = false;
@@ -71,7 +71,7 @@ async function phones(env) {
 
 /* ---------- sync: every piece, place, sale and setting is one record; the newest edit of each wins ---------- */
 function cleanChange(c, by) {
-  if (!c || !ID_RE.test(c.id || '') || !KINDS.includes(c.k)) return null;
+  if (!c || !ID_RE.test(c.id || '') || !KIND_RE.test(c.k)) return null;
   const u = Math.floor(+c.u); if (!(u > 1.6e12 && u < Date.now() + 864e5)) return null;
   const d = JSON.stringify(c.d && typeof c.d === 'object' ? c.d : {}); if (d.length > 20000) return null;
   return { id: c.id, k: c.k, d, u, by, del: c.del ? 1 : 0 };

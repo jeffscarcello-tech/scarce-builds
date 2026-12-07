@@ -12,7 +12,7 @@ const post = (p, b, h) => F(p, { method: 'POST', headers: h || MAIN, body: JSON.
 const now = Date.now();
 try {
   let r = await F('/api/health'), j = await r.json();
-  ok(j.ok === false && j.loader === 'l2' && j.key === true, 'health before install');
+  ok(j.ok === false && j.loader === 'l3' && j.key === true, 'health before install');
   ok((await (await F('/')).text()).includes('Almost ready'), 'almost-ready page');
   // manual install: wrong password, wrong app, right file
   const form = async (pw, file, ip) => { const fd = new FormData(); fd.append('pw', pw); fd.append('f', new Blob([file]), 'app.json'); const q = new Request('http://x/admin', { method: 'POST', body: fd }); return (await F('/admin', { method: 'POST', headers: { 'Content-Type': q.headers.get('content-type'), 'CF-Connecting-IP': ip || '2.2.2.2' }, body: await q.arrayBuffer() })).text(); };
@@ -31,7 +31,7 @@ try {
   j = await (await F('/api/me', { headers: MAIN })).json(); ok(j.me.id === 'main' && j.me.admin && j.me.name === 'Jeff', 'main phone');
   // sync: newest wins, bad records ignored
   const item = (id, u, price) => ({ id, k: 'item', d: { name: 'Board', price, qty: 1 }, u });
-  j = await (await post('/api/sync', { since: 0, changes: [item('itAAAAAA1', now, 50), { id: 'bad id!', k: 'item', d: {}, u: now }, { id: 'itBBBBBB1', k: 'evil', d: {}, u: now }, item('itCCCCCC1', now + 9e9, 1)] })).json();
+  j = await (await post('/api/sync', { since: 0, changes: [item('itAAAAAA1', now, 50), { id: 'bad id!', k: 'item', d: {}, u: now }, { id: 'itBBBBBB1', k: 'Evil!', d: {}, u: now }, item('itCCCCCC1', now + 9e9, 1)] })).json();
   ok(j.took === 1 && j.rows.length === 1 && j.rows[0].by === 'main', 'sync keeps good records only, stamps who');
   j = await (await post('/api/sync', { since: 0, changes: [item('itAAAAAA1', now - 1000, 40)] })).json();
   ok(j.rows.find(x => x.id === 'itAAAAAA1').d.price === 50, 'older edit loses');
