@@ -22,5 +22,5 @@ Inventory and sales app for Scarce Woodwork (Jeff and his wife). It tracks piece
 
 ## Parked / ideas (ask before building)
 - Live site.
-- More than one photo per piece.
+- Expenses not tied to one piece (wood, finishes, booth fees), and a monthly summary email.
 - Payment type on each sale (cash, card, e-transfer).
