@@ -28,6 +28,7 @@ const IC = {
   edit: I('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>'),
   again: I('<path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.5"/><path d="M20 3.5v5h-5"/><path d="M20 12a8 8 0 0 1-13.7 5.7L4 15.5"/><path d="M4 20.5v-5h5"/>'),
   coin: I('<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.8-1.5-1.3-2.8-1.3-1.6 0-2.8.8-2.8 2s1 1.7 2.8 2.1 2.8 1 2.8 2.2-1.2 2-2.8 2c-1.3 0-2.4-.5-2.9-1.4M12 6.3v1.6M12 16.2v1.5"/>'),
+  laser: I('<path d="M12 2v9"/><path d="M12 14.5v.01M8 12l-2-1.5M16 12l2-1.5M8.5 16L7 18M15.5 16L17 18"/><path d="M3 21h18"/>'),
   box: I('<path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/>'),
   minus: I('<path d="M5 12h14"/>', 2.6),
   link: I('<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
@@ -131,6 +132,7 @@ function renderMain() {
   const m = $("#main"); if (!m) return;
   if (TAB === "stock" && PV === "pieces" && document.activeElement && document.activeElement.id === "q") { $("#stockbody").innerHTML = stockBody(); hydrate($("#stockbody")); return; }
   if (TAB === "sup" && document.activeElement && document.activeElement.id === "sq") { $("#supbody").innerHTML = supBody(); hydrate($("#supbody")); lowBadge(); return; }
+  if (TAB === "sup" && SV === "laser" && document.activeElement && document.activeElement.id === "lq") { $("#laserbody").innerHTML = laserBody(); hydrate($("#laserbody")); return; }
   m.className = TAB; m.innerHTML = TAB === "stock" ? stockHTML() : TAB === "sup" ? supHTML() : salesHTML(); hydrate(m); lowBadge(); ordBadge();
 }
 
@@ -209,6 +211,7 @@ function itemSheet(id) {
    <div class="tags"><span class="tag" style="--c:${l ? l.color : "var(--ink3)"}"><span class="dot"></span>${q <= 0 ? "Sold out" : l ? esc(l.name) : "In the shop"}</span>${q > 0 ? `<span class="tag">${q} in stock</span>` : ""}${i.cat ? `<span class="tag">${esc(i.cat)}</span>` : ""}${i.oneOff ? `<span class="tag">One of a kind</span>` : ""}</div>
    <div class="stats"><div><b>${fm(costOf(i))}</b><span>Cost</span></div><div><b>${fm(i.price)}</b><span>Price</span></div><div><b style="color:var(--${pe >= 0 ? "green" : "red"})">${fm(pe)}</b><span>Profit</span></div><div><b class="mg ${mgClass(m)}">${num(i.price) ? pct(m) : "—"}</b><span>Margin</span></div></div>
    ${fee || num(i.hours) ? `<p class="note" style="text-align:center;margin:-8px 0 14px">${[fee ? `Profit is after ${esc(l.name)} keeps ${fee}%.` : "", num(i.hours) ? (timeOn() ? `Cost includes ${hrs(i.hours)} of your time (${fm(timeCost(i))}).` : `Took ${hrs(i.hours)} to make.`) : ""].filter(Boolean).join(" ")}</p>` : ""}
+   ${laserBrief(i.laser)}
    <div class="stack">
     ${q > 0 ? `<button class="btn sold" data-act="sold" data-id="${id}" type="button">${IC.check}Sold</button><div class="btns"><button class="btn move" data-act="move" data-id="${id}" type="button">${IC.move}Move</button><button class="btn edit" data-act="edit" data-id="${id}" type="button">${IC.edit}Edit</button></div>
      <div class="btns"><button class="btn again" data-act="again1" data-id="${id}" type="button">${IC.again}Make again</button><button class="btn edit" data-act="sharePiece" data-id="${id}" type="button">${IC.share}Share</button></div>`
@@ -239,6 +242,7 @@ function formSheet(mode, id, base) {
    <div class="profitline" id="pl"></div>
    <div class="field"><span class="lbl">Where is it for sale?</span><div class="pick" id="locPick"></div></div>
    <div class="field"><span class="lbl">How many</span>${stepper("fQty", f.qty, mode === "edit" ? 0 : 1)}</div>
+   <div id="lz" class="lzbox"></div>
    <details class="more"${f.uses.length ? " open" : ""}><summary>Supplies used <span id="useCount"></span></summary><p class="note" style="margin:0 2px 8px">Per piece. ${mode === "edit" ? "Changing this won't change your supplies count." : "Saving takes them off your supplies (times how many you made)."}</p><div id="usePick"></div></details>
    <details class="more"${f.cat || f.notes ? " open" : ""}><summary>More details</summary>
     <div class="field"><label for="fCat">Kind of piece</label><input class="inp" id="fCat" list="catList" value="${esc(f.cat)}" placeholder="e.g. Cutting board, Sign, Coasters" autocapitalize="sentences" autocomplete="off"><datalist id="catList">${cats.map(n => `<option value="${esc(n)}">`).join("")}</datalist></div>
@@ -247,6 +251,7 @@ function formSheet(mode, id, base) {
    </details>
    <div class="sticky"><button class="btn navy" data-act="save" type="button">${IC.check}${mode === "edit" ? "Save changes" : "Save piece"}</button>
    ${mode === "edit" ? `<button class="btn danger" data-act="del" type="button">Delete this piece</button>` : ""}</div>`, s => {
+    const laserCommit = laserForm(s.querySelector("#lz"), b.laser);
     const pl = s.querySelector("#pl"), upd = () => { const p = num(s.querySelector("#fPrice").value), h = num(s.querySelector("#fHours").value), tc = timeCost({ hours: h }), c = num(s.querySelector("#fCost").value) + tc, fee = feePct(f.loc);
       if (!p) { pl.className = "profitline"; pl.textContent = "Add a price to see your profit"; return; }
       const pe = profitEach(p, c, fee), m = margin(p, c, fee); pl.className = "profitline " + mgClass(m); pl.textContent = `Profit ${fm(pe)} each · ${pct(m)} margin${fee ? " after the " + fee + "% fee" : ""}${tc ? " · counts " + fm(tc) + " of your time" : ""}`; };
@@ -288,8 +293,9 @@ function formSheet(mode, id, base) {
       const d = Object.assign({}, it || {}, { name, price: num(s.querySelector("#fPrice").value), cost: num(s.querySelector("#fCost").value), qty: +s.querySelector("#fQty").textContent, loc: f.loc, photo: f.photos[0] || "", photos: f.photos.slice(), cat: s.querySelector("#fCat").value.trim().slice(0, 40), hours: num(s.querySelector("#fHours").value), uses: f.uses.map(u => ({ sup: u.sup, n: u.n })), notes: s.querySelector("#fNotes").value.trim().slice(0, 600), oneOff: s.querySelector("#fOne").checked });
       delete d.id; delete d._u; d.sm = 1;
       if (mode === "edit") d.qty += soldMap()[id] || 0;   // "how many" shows what's left; keep what's been sold
+      const pid = mode === "edit" ? id : "it" + rid(); d.laser = laserCommit(pid, name, d.photo);
       if (mode === "edit") { if (it.loc !== f.loc) d.since = today(); put("item", id, d); closeSheet(); toast("Saved"); }
-      else { d.made = today(); d.since = today(); d.addedBy = ME ? ME.name : ""; if (base && base.id) d.from = base.id; const nid = "it" + rid(); put("item", nid, d);
+      else { d.made = today(); d.since = today(); d.addedBy = ME ? ME.name : ""; if (base && base.id) d.from = base.id; const nid = pid; put("item", nid, d);
         let low = [];
         for (const u of f.uses) { adjust(u.sup, -u.n * d.qty, "Used for " + name, nid); const x = get(u.sup); if (x && supLow(x)) low.push(x.name); }
         if (low.length) { closeSheet(); renderMain(); toast("Time to order more: " + low.join(", ")); return; } ls.set("lastLoc", f.loc); closeSheet(); toast(mode === "again" ? "Another one added" : "Piece added"); }
@@ -375,6 +381,7 @@ function addSheet() {
     <button class="choice sale" data-act="customSale" type="button"><span class="ic">${IC.coin}</span><div><b>Record a sale</b><span>A custom order or something not in your list</span></div></button>
     <button class="choice ordc" data-act="newOrd" type="button"><span class="ic">${IC.list}</span><div><b>Custom order</b><span>Someone ordered something special</span></div></button>
     <button class="choice sup" data-act="newSup" type="button"><span class="ic">${IC.box}</span><div><b>Add a supply</b><span>Laser blanks, parts, finishes</span></div></button>
+    <button class="choice lasc" data-act="newLaser" type="button"><span class="ic">${IC.laser}</span><div><b>Laser settings</b><span>Save a test or a setting that worked</span></div></button>
    </div>`);
 }
 function againSheet() {
@@ -508,7 +515,7 @@ function settingsSheet(again) {
    <div class="rule">Monthly sales goal</div>
    <div style="display:flex;gap:10px;align-items:center"><div class="money" style="flex:1"><input class="inp" id="goal" inputmode="decimal" value="${num(set.goal) || ""}" placeholder="No goal"></div><button class="btn navy small" style="width:auto" data-act="saveGoal" type="button">Save</button></div>
    <div class="rule">Your records</div>
-   <div class="stack"><button class="btn edit small" data-act="csvSales" type="button">${IC.share}Sales spreadsheet (for taxes)</button><button class="btn edit small" data-act="csvItems" type="button">${IC.share}Pieces spreadsheet</button><button class="btn edit small" data-act="csvSups" type="button">${IC.share}Supplies spreadsheet</button>
+   <div class="stack"><button class="btn edit small" data-act="csvSales" type="button">${IC.share}Sales spreadsheet (for taxes)</button><button class="btn edit small" data-act="csvItems" type="button">${IC.share}Pieces spreadsheet</button><button class="btn edit small" data-act="csvSups" type="button">${IC.share}Supplies spreadsheet</button><button class="btn edit small" data-act="csvLaser" type="button">${IC.share}Laser settings spreadsheet</button>
     <div class="btns"><button class="btn edit small" data-act="backup" type="button">Save a backup</button><button class="btn edit small" data-act="restore" type="button">Restore</button></div></div>
    <div class="rule">App</div>
    <div class="stack"><button class="btn edit small" id="updCheck" data-act="updCheck" type="button">Check for updates</button><button class="btn edit small" data-act="report" type="button">Report a problem</button></div>
@@ -706,6 +713,9 @@ function adjust(sup, n, why, item) { n = Math.round(num(n) * 100) / 100; if (!n)
 function lowBadge() { const b = $("#lowBadge"); if (!b) return; const n = sups().filter(supLow).length; b.textContent = n; b.classList.toggle("hide", !n); }
 let SUPF = "all", SQS = "";
 function supHTML() {
+  return `<div class="seg two"><button class="${SV === "sup" ? "on" : ""}" data-act="sv" data-v="sup" type="button">Supplies</button><button class="${SV === "laser" ? "on" : ""}" data-act="sv" data-v="laser" type="button">Laser settings</button></div>` + (SV === "laser" ? laserHTML() : suppliesHTML());
+}
+function suppliesHTML() {
   const L = sups(); let val = 0; for (const x of L) val += Math.max(0, supQty(x.id)) * num(x.cost);
   const low = L.filter(supLow);
   if (!L.length) return `<div class="empty"><span style="color:var(--walnut2)">${TREE}</span><h2 class="serif">Your supplies</h2><p>Add your laser blanks and parts with how many you have. They count down as you make things, and tell you when to order more.</p>
@@ -879,6 +889,7 @@ function ordSheet(id) {
    <div class="tags"><span class="tag" style="--c:${ST[st][1]}"><span class="dot"></span>${ST[st][0]}</span>${st !== "done" ? `<span class="tag" style="--c:${dueIn(o) < 0 ? "var(--red)" : dueSoon(o) ? "var(--amber)" : "var(--ink3)"}"><span class="dot"></span>${dueTxt(o)}</span>` : ""}</div>
    <div class="stats"><div><b>${fm(o.price)}</b><span>Price</span></div><div><b>${fm(o.deposit)}</b><span>Deposit</span></div><div><b class="${owing(o) && st !== "done" ? "neg" : ""}">${st === "done" ? fm(0) : fm(owing(o))}</b><span>Owing</span></div><div><b style="color:var(--green)">${fm(num(o.price) - num(o.cost))}</b><span>Profit</span></div></div>
    <div class="list" style="margin-bottom:14px"><div class="li"><div class="mid"><b>${esc(o.who || "Customer")}</b><span>${esc(o.contact || "No contact saved")}</span></div>${o.contact && /[0-9]{7}/.test(o.contact.replace(/\D/g, "")) ? `<a class="btn edit small" style="width:auto" href="sms:${esc(o.contact.replace(/[^0-9+]/g, ""))}">Text</a>` : ""}</div></div>
+   ${laserBrief(o.laser)}
    <div class="stack">
     ${st === "todo" ? `<button class="btn move" data-act="ordStatus" data-id="${id}" data-st="ready" type="button">${IC.check}It's made: ready for pickup</button>` : ""}
     ${st !== "done" ? `<button class="btn sold" data-act="ordPicked" data-id="${id}" type="button">${IC.check}Picked up${owing(o) ? " · got " + fm(owing(o)) : ""}</button>` : ""}
@@ -897,17 +908,19 @@ function ordForm(id) {
     <div class="field"><label for="oDep">Deposit paid</label><div class="money"><input class="inp" id="oDep" inputmode="decimal" value="${o && num(o.deposit) ? num(o.deposit) : ""}" placeholder="0"></div></div></div>
    <div class="two"><div class="field"><label for="oDue">Due date</label><input class="inp" id="oDue" type="date" value="${esc(o ? o.due || "" : "")}"></div>
     <div class="field"><label for="oCost">Cost to make <span class="opt">optional</span></label><div class="money"><input class="inp" id="oCost" inputmode="decimal" value="${o && num(o.cost) ? num(o.cost) : ""}" placeholder="0"></div></div></div>
+   <div id="lz" class="lzbox"></div>
    <details class="more"${f.photo || (o && o.notes) ? " open" : ""}><summary>Photo and notes</summary>
     <div class="photo-pick ${f.photo ? "has" : ""}" id="pp" style="aspect-ratio:16/10">${f.photo ? `<img data-ph="${esc(f.photo)}" alt="">` : `<div class="ph-empty">${IC.cam}A sketch, a sample, or the finished piece</div>`}</div>
     <div class="btns" style="margin-bottom:14px"><button class="btn edit small" data-act="snap" type="button">${IC.cam}Camera</button><button class="btn edit small" data-act="lib" type="button">${IC.img}From photos</button></div>
     <div class="field"><label for="oNotes">Notes</label><textarea class="inp" id="oNotes" placeholder="Wording, font, size, finish, how they'll pay the rest…">${esc(o ? o.notes || "" : "")}</textarea></div></details>
    <div class="sticky"><button class="btn navy" data-act="saveOrd" type="button">${IC.check}${o ? "Save changes" : "Save order"}</button>${o ? `<button class="btn danger" data-act="delOrd" type="button">Delete this order</button>` : ""}</div>`, s => {
+    const laserCommit = laserForm(s.querySelector("#lz"), o && o.laser);
     if (!o) setTimeout(() => s.querySelector("#oWhat").focus(), 300);
     const setPhoto = async file => { const pp = s.querySelector("#pp"); try { f.photo = await makePhoto(file); pp.className = "photo-pick has"; pp.innerHTML = `<img src="${URLS[f.photo]}" alt="">`; } catch (e) { toast("Couldn't read that photo"); } };
     s._photo = lib => pickPhoto(lib, setPhoto); s.querySelector("#pp").onclick = () => s._photo(false);
     s._save = () => { const what = s.querySelector("#oWhat").value.trim().slice(0, 100); if (!what) { s.querySelector("#oWhat").focus(); toast("Say what they ordered"); return; }
       const nid = id || "or" + rid();
-      put("ord", nid, Object.assign(id ? raw(id) : { status: "todo", created: today(), by: ME ? ME.name : "" }, { what, who: s.querySelector("#oWho").value.trim().slice(0, 50), contact: s.querySelector("#oContact").value.trim().slice(0, 80), price: num(s.querySelector("#oPrice").value), deposit: num(s.querySelector("#oDep").value), due: s.querySelector("#oDue").value || "", cost: num(s.querySelector("#oCost").value), notes: s.querySelector("#oNotes").value.trim().slice(0, 600), photo: f.photo }));
+      put("ord", nid, Object.assign(id ? raw(id) : { status: "todo", created: today(), by: ME ? ME.name : "" }, { what, who: s.querySelector("#oWho").value.trim().slice(0, 50), contact: s.querySelector("#oContact").value.trim().slice(0, 80), price: num(s.querySelector("#oPrice").value), deposit: num(s.querySelector("#oDep").value), due: s.querySelector("#oDue").value || "", cost: num(s.querySelector("#oCost").value), notes: s.querySelector("#oNotes").value.trim().slice(0, 600), photo: f.photo, laser: laserCommit(nid, what, f.photo) }));
       closeSheet(); renderMain(); toast(id ? "Order saved" : "Order added"); };
     s._del = btn => { if (!btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = "Tap again to delete"; return; } const d = OBJ[id].d; put("ord", id, d, true); closeSheet(); renderMain(); toast("Order deleted", () => { put("ord", id, d); renderMain(); }); };
   });
@@ -958,6 +971,116 @@ function drawMarket() {
   el.querySelector("#mAsk").onchange = e => { MKT.ask = e.target.checked; };
 }
 
+/* ---------- laser settings library (xTool F2: 15 W blue + 5 W infrared) ----------
+   Each set of settings is its own record (kind "laser"), and a piece or custom order points at one (d.laser = its id).
+   Repeats share one record, so the library has no copies. Changing settings that other pieces also use makes a new record,
+   so what was used on the older pieces never changes. Deleting a piece keeps its settings here. */
+const LZT = { engrave: "Engrave", score: "Score", cut: "Cut" }, LZS = { blue: "Blue", ir: "Infrared" };
+const lasers = () => live("laser");
+const laserUsers = id => Object.values(OBJ).filter(o => !o.del && (o.k === "item" || o.k === "ord") && o.d.laser === id).map(o => o.id);
+const newOp = (type, src) => ({ type: type || "engrave", src: src || "blue", power: "", speed: "", passes: 1, lpc: "", mode: "" });
+const opLine = o => [LZT[o.type], LZS[o.src], num(o.power) ? num(o.power) + "%" : "", num(o.speed) ? num(o.speed) + " mm/s" : "", num(o.passes) > 1 ? num(o.passes) + " passes" : "", num(o.lpc) ? num(o.lpc) + " lines/cm" : "", o.mode].filter(Boolean).join(" · ");
+const opsHTML = ops => (ops || []).map(o => `<div class="lop ${o.type}"><div class="lophead"><b>${LZT[o.type]}</b><span class="lsrc ${o.src}">${LZS[o.src]} laser</span></div><div class="lvals">
+  <div><b>${num(o.power) ? num(o.power) + "%" : "—"}</b><span>Power</span></div><div><b>${num(o.speed) || "—"}</b><span>mm/s</span></div><div><b>${num(o.passes) || 1}</b><span>Pass${num(o.passes) > 1 ? "es" : ""}</span></div>${o.type === "engrave" ? `<div><b>${num(o.lpc) || "—"}</b><span>Lines/cm</span></div>` : ""}</div>${o.mode ? `<div class="lmode">Engraving mode: ${esc(o.mode)}</div>` : ""}</div>`).join("");
+/* a short block for the piece and order panels; tap it for the full record */
+const laserBrief = id => { const r = id && get(id); return r ? `<button class="lbrief" data-act="laser" data-id="${id}" type="button"><span class="ic">${IC.laser}</span><span class="mid"><b>Laser settings${r.mat ? " · " + esc(r.mat) : ""}</b>${(r.ops || []).map(o => `<span>${esc(opLine(o))}</span>`).join("")}</span><span class="chev">›</span></button>` : ""; };
+
+/* the settings form, used in pieces, custom orders and the library itself. Returns commit(owner, name, photo) → record id */
+function laserForm(box, recId, always) {
+  const orig = recId && get(recId) ? recId : ""; let cur = orig, st;
+  const load = r => { st = { on: always || !!r, mat: r ? r.mat || "" : "", notes: r ? r.notes || "" : "", ops: r && r.ops && r.ops.length ? r.ops.map(o => Object.assign(newOp(), o)) : [newOp()] }; };
+  load(orig ? get(orig) : null);
+  const uniq = f => [...new Set(lasers().flatMap(f).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const seg = (k, f, v, opts) => `<div class="lseg">${Object.entries(opts).map(([id, t]) => `<button type="button" class="${v === id ? "on " + id : ""}" data-lset="${f}" data-k="${k}" data-v="${id}">${t}</button>`).join("")}</div>`;
+  const inp = (k, f, label, v, ph) => `<div class="field"><label for="lz_${f}${k}">${label}</label><input class="inp" id="lz_${f}${k}" data-lin="${f}" data-k="${k}" inputmode="decimal" value="${esc(v)}" placeholder="${ph}" autocomplete="off"></div>`;
+  const draw = () => {
+    const saved = lasers().sort((a, b) => a.name.localeCompare(b.name));
+    box.innerHTML = (always ? "" : `<label class="toggle"><input type="checkbox" data-lon ${st.on ? "checked" : ""}> <span>Made with the laser<small>Save the settings used</small></span></label>`) + (st.on ? `<div class="lbody">
+      ${saved.length && !always ? `<div class="field"><label for="lzCopy">Use saved settings</label><select class="inp" id="lzCopy"><option value="">Choose from your library…</option>${saved.map(r => `<option value="${r.id}" ${r.id === cur ? "selected" : ""}>${esc(r.name)}${r.mat ? " (" + esc(r.mat) + ")" : ""}</option>`).join("")}</select></div>` : ""}
+      <div class="field"><label for="lzMat">Material</label><input class="inp" id="lzMat" list="lzMats" value="${esc(st.mat)}" placeholder="e.g. 3 mm basswood, slate, stainless" autocapitalize="sentences" autocomplete="off"><datalist id="lzMats">${uniq(r => [r.mat]).map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
+      ${st.ops.map((o, k) => `<div class="lopf"><div class="lopt"><b>Step ${k + 1}</b>${st.ops.length > 1 ? `<button type="button" data-lrm="${k}">Remove</button>` : ""}</div>
+        ${seg(k, "type", o.type, LZT)}${seg(k, "src", o.src, { blue: "Blue 15 W", ir: "Infrared 5 W" })}
+        <div class="two">${inp(k, "power", "Power %", o.power, "1–100")}${inp(k, "speed", "Speed mm/s", o.speed, "e.g. 1000")}</div>
+        <div class="two">${inp(k, "passes", "Passes", o.passes, "1")}${o.type === "engrave" ? inp(k, "lpc", "Lines per cm", o.lpc, "e.g. 100") : "<span></span>"}</div>
+        ${o.type === "engrave" ? `<div class="field"><label for="lz_mode${k}">Engraving mode <span class="opt">optional</span></label><input class="inp" id="lz_mode${k}" data-lin="mode" data-k="${k}" list="lzModes" value="${esc(o.mode)}" placeholder="e.g. Grayscale, Jarvis" autocomplete="off"></div>` : ""}</div>`).join("")}
+      <datalist id="lzModes">${[...new Set(["Grayscale", "Jarvis"].concat(uniq(r => (r.ops || []).map(o => o.mode))))].map(x => `<option value="${esc(x)}">`).join("")}</datalist>
+      ${st.ops.length < 8 ? `<button type="button" class="btn edit small" data-ladd>${IC.plus}Add another step</button><p class="note" style="margin:6px 2px 12px">For example, engrave the picture and then cut the outline.</p>` : ""}
+      <div class="field"><label for="lzNotes">Laser notes <span class="opt">optional</span></label><textarea class="inp" id="lzNotes" placeholder="Focus, masking, what you'd change next time…">${esc(st.notes)}</textarea></div></div>` : "");
+  };
+  draw();
+  box.addEventListener("change", e => { if (e.target.matches("[data-lon]")) { st.on = e.target.checked; draw(); }
+    if (e.target.id === "lzCopy" && e.target.value) { cur = e.target.value; load(get(cur)); draw(); toast("Settings filled in"); } });
+  box.addEventListener("input", e => { const t = e.target; if (t.id === "lzMat") st.mat = t.value; else if (t.id === "lzNotes") st.notes = t.value; else if (t.dataset.lin) st.ops[+t.dataset.k][t.dataset.lin] = t.value; });
+  box.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.lset) { st.ops[+b.dataset.k][b.dataset.lset] = b.dataset.v; draw(); }
+    else if (b.dataset.lrm) { st.ops.splice(+b.dataset.lrm, 1); draw(); }
+    else if ("ladd" in b.dataset) { const l = st.ops[st.ops.length - 1]; st.ops.push(newOp(l.type === "engrave" ? "cut" : "engrave", l.type === "engrave" ? "blue" : l.src)); draw(); } });
+  const clean = () => ({ mat: st.mat.trim().slice(0, 60), notes: st.notes.trim().slice(0, 600), ops: st.ops.map(o => ({ type: o.type, src: o.src, power: Math.max(0, Math.min(100, num(o.power))), speed: Math.max(0, num(o.speed)), passes: Math.max(1, Math.round(num(o.passes)) || 1), lpc: o.type === "engrave" ? Math.max(0, num(o.lpc)) : 0, mode: o.type === "engrave" ? String(o.mode || "").trim().slice(0, 40) : "" })) });
+  const sig = r => JSON.stringify([r.mat || "", r.notes || "", (r.ops || []).map(o => [o.type, o.src, num(o.power), num(o.speed), num(o.passes) || 1, num(o.lpc), o.mode || ""])]);
+  return (owner, name, photo) => {
+    const only = id => { const u = laserUsers(id); return u.length === 1 && u[0] === owner; };
+    let out = "";
+    if (st.on) {
+      const d = clean(), rec = cur && get(cur);
+      if (rec && sig(rec) === sig(d)) { out = cur; if (rec.item === owner && (rec.name !== name || (rec.photo || "") !== (photo || ""))) put("laser", cur, Object.assign(raw(cur), { name, photo: photo || "" })); }
+      else if (rec && (always || only(cur))) { out = cur; put("laser", cur, Object.assign(raw(cur), d, { name, photo: photo || "" })); }
+      else { out = "lz" + rid(); put("laser", out, Object.assign(d, { name, photo: photo || "", item: always ? "" : owner, made: today(), by: ME ? ME.name : "" })); }
+    }
+    if (orig && orig !== out && only(orig)) put("laser", orig, OBJ[orig].d, true);
+    return out;
+  };
+}
+
+let SV = ls.get("sv", "sup"), LF = "all", LQS = "";
+const LFS = { all: "All", engrave: "Engrave", score: "Score", cut: "Cut", blue: "Blue laser", ir: "Infrared" };
+const lfHit = (r, f) => f === "all" || (r.ops || []).some(o => o.type === f || o.src === f);
+function laserHTML() {
+  const L = lasers();
+  if (!L.length) return `<div class="empty"><span style="color:var(--walnut2)">${TREE}</span><h2 class="serif">Laser settings</h2><p>Turn on “Made with the laser” when you add or edit a piece, and its settings are saved here to look up later. You can also save a test on its own.</p>
+    <div style="max-width:320px;margin:0 auto"><button class="btn navy" data-act="newLaser" type="button">${IC.plus}Save laser settings</button></div></div>`;
+  return `<label class="search">${IC.search}<input id="lq" type="search" placeholder="Search by piece, material, notes…" value="${esc(LQS)}" autocomplete="off" enterkeyhint="search"></label>
+   <div class="toolbar"><div class="chips">${Object.entries(LFS).map(([f, t]) => { const n = L.filter(r => lfHit(r, f)).length; return n ? `<button class="chip ${LF === f ? "on" : ""}" data-act="lf" data-f="${f}" type="button">${t}<span class="n">${n}</span></button>` : ""; }).join("")}</div></div>
+   <div id="laserbody">${laserBody()}</div><button class="btn edit small" data-act="newLaser" type="button" style="margin-top:12px">${IC.plus}Save settings without a piece</button>`;
+}
+function laserBody() {
+  const words = LQS.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const L = lasers().filter(r => lfHit(r, LF)).filter(r => { const names = laserUsers(r.id).map(id => { const x = get(id); return x ? x.name || x.what + " " + (x.who || "") : ""; });
+    const hay = [r.name, r.mat, r.notes, r.by, (r.ops || []).map(o => opLine(o) + (o.src === "ir" ? " ir" : "")).join(" "), names.join(" ")].join(" ").toLowerCase(); return words.every(w => hay.includes(w)); })
+    .sort((a, b) => (b.made || "").localeCompare(a.made || "") || b._u - a._u);
+  if (!L.length) return `<div class="empty"><p>No laser settings match${LQS ? " “" + esc(LQS) + "”" : ""}.</p></div>`;
+  return `<div class="list">${L.map(r => `<button class="li lrow" data-act="laser" data-id="${r.id}" type="button"><div class="th">${phImg(r.photo, true)}</div><div class="mid"><b>${esc(r.name)}</b>${r.mat ? `<span class="lmat">${esc(r.mat)}</span>` : ""}${(r.ops || []).map(o => `<span>${esc(opLine(o))}</span>`).join("")}</div><span class="chev">›</span></button>`).join("")}</div>`;
+}
+function laserSheet(id) {
+  const r = get(id); if (!r) return; const users = laserUsers(id).map(u => ({ o: OBJ[u], x: get(u) }));
+  openSheet(`${head("Laser settings")}
+   ${r.photo ? `<div class="hero" style="aspect-ratio:16/10" data-act="full" data-ph="${esc(r.photo)}">${phImg(r.photo)}</div>` : ""}
+   <h2 class="dname">${esc(r.name)}</h2>${r.mat ? `<div class="tags"><span class="tag">${esc(r.mat)}</span></div>` : ""}
+   <div class="lops">${opsHTML(r.ops)}</div>${r.notes ? `<p class="lnotes">${esc(r.notes)}</p>` : ""}
+   <button class="btn edit" data-act="editLaser" data-id="${id}" type="button">${IC.edit}Edit settings</button>
+   ${users.length ? `<div class="rule">Used on</div><div class="list">${users.map(({ o, x }) => `<button class="li" data-act="${o.k === "ord" ? "ord" : "item"}" data-id="${o.id}" type="button"><div class="th">${phImg(x.photo, true)}</div><div class="mid"><b>${esc(x.name || x.what)}</b><span>${o.k === "ord" ? "Custom order" + (x.who ? " for " + esc(x.who) : "") : num(x.qty) > 0 ? num(x.qty) + " in stock" : "Sold out"}</span></div><span class="chev">›</span></button>`).join("")}</div>` : ""}
+   <p class="meta">${r.made ? "Saved " + niceDate(r.made).replace(/^(Today|Yesterday)$/, w => w.toLowerCase()) : ""}${r.by ? " by " + esc(r.by) : ""}</p>`);
+}
+function laserEdit(id) {
+  const r = id ? get(id) : null, linked = !!(r && r.item && get(r.item)), n = id ? laserUsers(id).length : 0, f = { photo: r ? r.photo || "" : "" };
+  openSheet(`${head(r ? "Edit laser settings" : "Save laser settings")}
+   ${linked ? `<p class="note" style="text-align:center;margin:0 0 14px"><b>${esc(r.name)}</b>${n > 1 ? `<br>Changes show on all ${n} pieces that use these settings.` : ""}</p>` : `<div class="field"><label for="zName">Name</label><input class="inp" id="zName" value="${esc(r ? r.name : "")}" placeholder="e.g. Slate coaster test" autocapitalize="sentences" autocomplete="off"></div>`}
+   <div id="lz"></div>
+   ${linked ? "" : `<details class="more"${f.photo ? " open" : ""}><summary>Photo</summary><div class="photo-pick ${f.photo ? "has" : ""}" id="pp" style="aspect-ratio:16/10">${f.photo ? `<img data-ph="${esc(f.photo)}" alt="">` : `<div class="ph-empty">${IC.cam}How it turned out</div>`}</div><div class="btns" style="margin-bottom:14px"><button class="btn edit small" data-act="snap" type="button">${IC.cam}Camera</button><button class="btn edit small" data-act="lib" type="button">${IC.img}From photos</button></div></details>`}
+   <div class="sticky"><button class="btn navy" data-act="saveLaser" type="button">${IC.check}${r ? "Save changes" : "Save settings"}</button>${r ? `<button class="btn danger" data-act="delLaser" type="button">Delete these settings</button>` : ""}</div>`, s => {
+    const commit = laserForm(s.querySelector("#lz"), id, true);
+    s._photo = lib => pickPhoto(lib, async file => { const pp = s.querySelector("#pp"); try { f.photo = await makePhoto(file); pp.className = "photo-pick has"; pp.innerHTML = `<img src="${URLS[f.photo]}" alt="">`; } catch (e) { toast("Couldn't read that photo"); } });
+    if (!linked) s.querySelector("#pp").onclick = () => s._photo(false);
+    s._save = () => { const el = s.querySelector("#zName"), name = linked ? r.name : el.value.trim().slice(0, 80); if (!name) { el.focus(); toast("Give it a name"); return; }
+      commit("", name, f.photo); closeSheet(); renderMain(); toast(r ? "Laser settings saved" : "Added to laser settings"); };
+    s._del = btn => { if (!btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = "Tap again to delete"; return; } const d = OBJ[id].d; put("laser", id, d, true); closeSheet(); renderMain(); toast("Laser settings deleted", () => { put("laser", id, d); renderMain(); }); };
+  });
+}
+function csvLaser() {
+  const r = [["Piece", "Material", "Step", "Type", "Laser", "Power %", "Speed mm/s", "Passes", "Lines per cm", "Engraving mode", "Notes", "Saved", "By"]];
+  for (const x of lasers().sort((a, b) => a.name.localeCompare(b.name))) (x.ops || []).forEach((o, k) => r.push([x.name, x.mat || "", k + 1, LZT[o.type], LZS[o.src], num(o.power) || "", num(o.speed) || "", num(o.passes) || 1, num(o.lpc) || "", o.mode || "", x.notes || "", x.made || "", x.by || ""]));
+  download("Scarce Woodwork laser settings " + today() + ".csv", csv(r), "text/csv");
+}
+
 /* ---------- taps ---------- */
 const ACT = {
   close: () => closeSheet(),
@@ -978,7 +1101,15 @@ const ACT = {
   confirmSold: el => CUR && CUR.s._confirm && CUR.s._confirm(el),
   step: el => { const box = el.closest(".step"), b = box.querySelector("b"); let v = +b.textContent + +el.dataset.d; v = Math.max(+box.dataset.min, Math.min(+box.dataset.max || 999, v)); b.textContent = v; if (CUR && CUR.s._upd) CUR.s._upd(); },
   customSale: () => saleSheet(null),
-  newSup: () => supForm(null),
+  sv: el => { SV = el.dataset.v; ls.set("sv", SV); renderMain(); },
+  lf: el => { LF = el.dataset.f; renderMain(); },
+  laser: el => laserSheet(el.dataset.id),
+  editLaser: el => laserEdit(el.dataset.id),
+  newLaser: () => { SV = "laser"; ls.set("sv", SV); if (TAB !== "sup") { TAB = "sup"; ls.set("tab", TAB); } render(); laserEdit(null); },
+  saveLaser: () => CUR && CUR.s._save && CUR.s._save(),
+  delLaser: el => CUR && CUR.s._del && CUR.s._del(el),
+  csvLaser: () => csvLaser(),
+  newSup: () => { SV = "sup"; ls.set("sv", SV); if (TAB === "sup") renderMain(); supForm(null); },
   pv: el => { PV = el.dataset.v; ls.set("pv", PV); renderMain(); },
   newOrd: () => { if (TAB !== "stock" || PV !== "orders") { TAB = "stock"; PV = "orders"; ls.set("tab", TAB); ls.set("pv", PV); render(); } ordForm(null); },
   ord: el => ordSheet(el.dataset.id),
@@ -1038,7 +1169,7 @@ const ACT = {
   full: el => { const id = el.dataset.ph; if (!id) return; const d = document.createElement("div"); d.className = "photo-full"; d.innerHTML = `<img alt="">`; d.onclick = () => d.remove(); document.body.append(d); photoSrc(id).then(src => { d.querySelector("img").src = src; }); }
 };
 document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if (!el || el.disabled) return; const f = ACT[el.dataset.act]; if (f) { e.preventDefault(); f(el, e); } });
-document.addEventListener("input", e => { if (e.target.id === "q") { QS = e.target.value; $("#stockbody").innerHTML = stockBody(); hydrate($("#stockbody")); } if (e.target.id === "sq") { SQS = e.target.value; $("#supbody").innerHTML = supBody(); hydrate($("#supbody")); } });
+document.addEventListener("input", e => { if (e.target.id === "q") { QS = e.target.value; $("#stockbody").innerHTML = stockBody(); hydrate($("#stockbody")); } if (e.target.id === "lq") { LQS = e.target.value; $("#laserbody").innerHTML = laserBody(); hydrate($("#laserbody")); } if (e.target.id === "sq") { SQS = e.target.value; $("#supbody").innerHTML = supBody(); hydrate($("#supbody")); } });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { const f = $(".photo-full"); if (f) f.remove(); else if (CUR) closeSheet(); else if (MKT) closeMarket(); } if (e.key === "Enter" && e.target.id === "wCode") join(); });
 $("#camIn").onchange = $("#libIn").onchange = e => { const f = e.target.files && e.target.files[0]; if (f && photoCb) photoCb(f); };
 
@@ -1055,5 +1186,5 @@ $("#camIn").onchange = $("#libIn").onchange = e => { const f = e.target.files &&
   setInterval(() => { if (document.visibilityState === "visible" && KEY && (!syncErr || Date.now() - lastTry > 60000)) flush(); }, 10000);
   setTimeout(quietUpdateCheck, 2500);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) { navigator.serviceWorker.register("/sw.js").catch(() => {}); navigator.serviceWorker.addEventListener("controllerchange", () => quietUpdateCheck()); }
-  window.__scarce = { OBJ: () => OBJ, Q: () => Q, PQ: () => PQ, put, get, setLeft, ords, sharePicture, items, locs, sales, sups, supQty, flush, render, renderMain, saleTotals, profitEach, margin, liveBuild, quietUpdateCheck, reportInfo, reportUrl, setKey, state: () => ({ KEY, ME, SINCE, syncErr, removed, lastSync }) };
+  window.__scarce = { OBJ: () => OBJ, Q: () => Q, PQ: () => PQ, put, get, setLeft, lasers, ords, sharePicture, items, locs, sales, sups, supQty, flush, render, renderMain, saleTotals, profitEach, margin, liveBuild, quietUpdateCheck, reportInfo, reportUrl, setKey, state: () => ({ KEY, ME, SINCE, syncErr, removed, lastSync }) };
 })();
