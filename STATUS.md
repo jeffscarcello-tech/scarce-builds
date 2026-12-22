@@ -2,6 +2,12 @@
 
 Inventory and sales app for Scarce Woodwork (Jeff and his wife). It tracks pieces with photos, places they're for sale, sales and profit, and supplies (laser blanks and parts). Two phones stay in sync.
 
+
+## Live site (added Dec 22 2026, Jeff's yes)
+https://scarce.shotpulse.app: Worker `scarce`, D1 `scarce` (d2c9e3db-0a6c-4879-9995-ca231d95f535), updater u2 installs test/ and live/.
+No APP_KEY or ADMIN_PASSWORD on live: the first phone joins with a one-time invite code.
+Changes go live only after Jeff's yes. Older lines below saying there is no live site are out of date.
+
 ## Installed
 | Site | Address | App build | Loader | How to check |
 |---|---|---|---|---|
