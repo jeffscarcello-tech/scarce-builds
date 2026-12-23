@@ -31,9 +31,10 @@ def wait_for(fn, t=15, msg=''):
     return False
 def S(page, js): return page.evaluate(js)
 
+def seen(ctx): ctx.add_init_script("localStorage.setItem('sw.welcome','\"done\"')"); return ctx   # the welcome card has its own test (welcome.py)
 with sync_playwright() as p:
     b = p.chromium.launch()
-    mk = lambda: b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=2, has_touch=W < 600, service_workers='block', color_scheme='dark' if os.environ.get('DARK') else 'light')
+    mk = lambda: seen(b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=2, has_touch=W < 600, service_workers='block', color_scheme='dark' if os.environ.get('DARK') else 'light'))
     A = mk(); a = A.new_page(); watch(a, 'main')
     a.goto(BASE + '/#k=' + KEY); a.wait_for_selector('.top')
     ok(a.url.endswith('/#k=' + KEY), 'key stays in the address (Home Screen icons save it)')

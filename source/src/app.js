@@ -518,7 +518,7 @@ function settingsSheet(again) {
    <div class="stack"><button class="btn edit small" data-act="csvSales" type="button">${IC.share}Sales spreadsheet (for taxes)</button><button class="btn edit small" data-act="csvItems" type="button">${IC.share}Pieces spreadsheet</button><button class="btn edit small" data-act="csvSups" type="button">${IC.share}Supplies spreadsheet</button><button class="btn edit small" data-act="csvLaser" type="button">${IC.share}Laser settings spreadsheet</button>
     <div class="btns"><button class="btn edit small" data-act="backup" type="button">Save a backup</button><button class="btn edit small" data-act="restore" type="button">Restore</button></div></div>
    <div class="rule">App</div>
-   <div class="stack"><button class="btn edit small" id="updCheck" data-act="updCheck" type="button">Check for updates</button><button class="btn edit small" data-act="report" type="button">Report a problem</button></div>
+   <div class="stack"><button class="btn edit small" id="updCheck" data-act="updCheck" type="button">Check for updates</button><button class="btn edit small" data-act="report" type="button">Report a problem</button><button class="btn edit small" data-act="welcome" type="button">Show the welcome card</button></div>
    <p class="ver">Scarce Woodwork · version ${APP_LABEL} (${APP_BUILD})</p>`);
   s.dataset.kind = "settings"; if (again) { s.style.transition = "none"; s.classList.add("on"); CUR.scrim.classList.add("on"); s.scrollTop = keep; }
 }
@@ -638,12 +638,44 @@ async function join() {
   err.textContent = "Joining…";
   try { const r = await fetch("/api/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, name }) }); const j = await r.json().catch(() => ({}));
     if (!r.ok) { err.textContent = j.message || "Couldn't join right now"; return; }
-    setKey(j.key); ME = j.me; ls.set("me", ME); ls.set("joinCode", null); render(); flush(); toast("Welcome to the shop, " + name);
+    setKey(j.key); ME = j.me; ls.set("me", ME); ls.set("joinCode", null); if (wlJoined()) return; render(); flush(); if (ls.get("welcome", "") === "done") toast("Welcome to the shop, " + name);
   } catch (e) { err.textContent = navigator.onLine === false ? "Joining needs a connection" : "Couldn't join right now. Try again."; }
 }
 function setKey(k) { KEY = k; ls.set("key", k); ls.set("solo", null); removed = false;
   /* iPhone Home Screen icons save the page address and don't share this browser's storage, so the key stays in the address */
   if (k && location.hash !== "#k=" + k) try { history.replaceState(null, "", location.pathname + "#k=" + k); } catch (e) {} const l = document.querySelector('link[rel="manifest"]'); if (l && k) l.href = "/manifest.webmanifest?v=" + APP_BUILD + "&k=" + encodeURIComponent(k); }
+
+/* ---------- first-time welcome card: put it on the Home Screen, then how to start ----------
+   It comes after joining, not before: an invite code works once, and an iPhone's Home Screen icon has its own storage,
+   so the phone joins first and its icon then opens signed in (the key is in the icon's address).
+   sw.welcome: "due" = joined and not finished yet, "solo" = seen while only looking around, "done" = finished */
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);   // an iPad says it is a Mac
+const isAndroid = /Android/.test(navigator.userAgent);
+const onHomeScreen = () => navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+function wlJoined() {   // true when the page is reloading: iPhones read the icon's address as the page loads, so it has to load again with the key
+  if (ls.get("welcome", "") === "done") return false;
+  ls.set("welcome", "due");
+  if ((isIOS || isAndroid) && !onHomeScreen()) { saveAll(); location.reload(); return true; }
+  setTimeout(wlCheck, 0); return false;
+}
+function wlCheck() {
+  const w = ls.get("welcome", "");
+  if (KEY ? w === "due" : ls.get("solo", false) && !w) showWl(!KEY);
+}
+function showWl(start) {
+  let w = $("#wl"); if (!w) { w = document.createElement("div"); w.id = "wl"; w.className = "wl"; w.setAttribute("role", "dialog"); w.setAttribute("aria-modal", "true"); w.setAttribute("aria-labelledby", "wlTitle"); document.body.append(w); }
+  const pc = !isIOS && !isAndroid, first = !start && !!KEY && !onHomeScreen();
+  const share = `tap <b>Share</b> (the square with an arrow). Can't see it? Tap <b>•••</b> first.`, menu = `tap the browser menu (<b>⋮</b>)`;
+  const steps = !first ? [`Tap <b>+</b>, then <b>New piece</b>. Add a photo, a name and a price, then tap <b>Save piece</b>.`, `When it sells, tap the piece, then tap <b>Sold</b>.`, `Tap <b>Sales</b> to see what sold and your profit. <b>Supplies</b> counts your blanks and parts.`]
+    : pc ? [`Close this card. On this computer, tap <b>Settings</b>, then <b>Add a phone</b>.`, `On your phone, open the link it makes. On an iPhone, use Safari. Add your name and tap <b>Join the shop</b>.`, `<b>iPhone:</b> ${share} Then tap <b>Add to Home Screen</b>.`, `<b>Android:</b> ${menu}, then <b>Add to Home screen</b> or <b>Install app</b>.`]
+    : (isIOS ? [`T${share.slice(1)}`, `Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.`] : [`T${menu.slice(1)}.`, `Tap <b>Add to Home screen</b> or <b>Install app</b>.`]).concat(`Open Scarce Woodwork from its new icon. You'll already be signed in.`);
+  w.innerHTML = `<div class="wl-box"><div class="wl-head">${TREE}<b>SCARCE</b><small>WOODWORK</small></div>
+   <div class="wl-card"><h2 class="wl-title" id="wlTitle" tabindex="-1">${first ? "First, put it on your " + (pc ? "phone" : "Home Screen") : "Get started"}</h2><ol>${steps.map(x => `<li>${x}</li>`).join("")}</ol>
+   ${first && isIOS ? `<p class="wl-note">No “Add to Home Screen”? Open this page in Safari.</p>` : ""}${!first && !KEY ? `<p class="wl-note">You're looking around, so what you add stays on this phone. To join the shop, tap <b>Settings</b>, then <b>Join</b>.</p>` : ""}</div>
+   <button class="btn ${first ? "wl-alt" : "sun"}" data-act="${first ? "wlHere" : "wlGo"}" type="button">${first ? (pc ? "Use it on this computer" : "Use it here instead") : "Get started"}</button></div>`;
+  $("#app").inert = true; w.classList.add("on"); w.scrollTop = 0; $("#wlTitle").focus({ preventScroll: true });
+}
+function closeWl() { ls.set("welcome", KEY ? "done" : "solo"); $("#app").inert = false; const w = $("#wl"); if (w) w.remove(); }
 
 /* ---------- toast ---------- */
 let toastT = 0;
@@ -1163,9 +1195,11 @@ const ACT = {
   pill: () => { const w = Q.size + PQ.length; if (!KEY) { settingsSheet(); return; } flush(); toast(navigator.onLine === false ? "No signal — changes will sync when you're back online" : w ? "Sending " + w + " change" + (w === 1 ? "" : "s") + "…" : "Everything is synced" + (lastSync ? " (" + agoTxt(lastSync) + ")" : "")); },
   join: () => join(),
   useKey: () => { const m = $("#wKey").value.trim().match(/k=([A-Za-z0-9_-]{16,128})/) || $("#wKey").value.trim().match(/^([A-Za-z0-9_-]{20,128})$/);
-    if (!m) { $("#wErr").textContent = "That doesn't look like a Scarce Woodwork link"; return; } setKey(m[1]); ME = null; ls.set("phonesAt", 0); render(); flush(); toast("Signed in"); },
+    if (!m) { $("#wErr").textContent = "That doesn't look like a Scarce Woodwork link"; return; } setKey(m[1]); ME = null; ls.set("phonesAt", 0); if (wlJoined()) return; render(); flush(); if (ls.get("welcome", "") === "done") toast("Signed in"); },
   joinNow: () => { closeSheet(); ls.set("solo", null); render(); },
-  solo: () => { ls.set("solo", true); render(); },
+  solo: () => { ls.set("solo", true); render(); wlCheck(); },
+  welcome: () => { closeSheet(true); showWl(); },
+  wlHere: () => showWl(true), wlGo: () => closeWl(),
   full: el => { const id = el.dataset.ph; if (!id) return; const d = document.createElement("div"); d.className = "photo-full"; d.innerHTML = `<img alt="">`; d.onclick = () => d.remove(); document.body.append(d); photoSrc(id).then(src => { d.querySelector("img").src = src; }); }
 };
 document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if (!el || el.disabled) return; const f = ACT[el.dataset.act]; if (f) { e.preventDefault(); f(el, e); } });
@@ -1176,10 +1210,12 @@ $("#camIn").onchange = $("#libIn").onchange = e => { const f = e.target.files &&
 /* ---------- boot ---------- */
 (() => {
   const m = location.hash.match(/[#&]k=([A-Za-z0-9_-]{16,128})/);
+  /* phones that already use the app never see the welcome card by themselves */
+  if (!ls.get("welcome", "")) { if (KEY) ls.set("welcome", "done"); else if (ls.get("solo", false)) ls.set("welcome", "solo"); else if (m) ls.set("welcome", "due"); }
   if (m) setKey(m[1]);
   const j = location.hash.match(/[#&]j=([A-Za-z0-9-]{8,9})/); if (j && !KEY) ls.set("joinCode", j[1].replace("-", ""));
   if (KEY) setKey(KEY);
-  render(); afterUpdate();
+  render(); afterUpdate(); wlCheck();
   if (KEY) flush();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { flush(); quietUpdateCheck(); } });
   addEventListener("online", () => { flush(); quietUpdateCheck(); }); addEventListener("offline", setPill);

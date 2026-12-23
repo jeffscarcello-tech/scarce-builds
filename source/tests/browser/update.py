@@ -12,7 +12,7 @@ def ok(c, m):
 srv = subprocess.Popen(['node', 'tests/browser/serve.mjs', '8788'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 while 'READY' not in srv.stdout.readline(): pass
 with sync_playwright() as p:
-    b = p.chromium.launch(); ctx = b.new_context(viewport={'width': W, 'height': 844}); pg = ctx.new_page()
+    b = p.chromium.launch(); ctx = b.new_context(viewport={'width': W, 'height': 844}); ctx.add_init_script("localStorage.setItem('sw.welcome','\"done\"')"); pg = ctx.new_page()
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(BASE + '/#k=' + KEY); pg.wait_for_selector('.top')
     old = pg.evaluate('APP_BUILD'); time.sleep(3)

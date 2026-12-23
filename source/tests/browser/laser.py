@@ -15,8 +15,9 @@ def wait_for(fn, t=20):
         if fn(): return True
         time.sleep(0.25)
     return False
+def seen(ctx): ctx.add_init_script("localStorage.setItem('sw.welcome','\"done\"')"); return ctx   # the welcome card has its own test (welcome.py)
 with sync_playwright() as p:
-    b = p.chromium.launch(); mk = lambda: b.new_context(viewport={'width': W, 'height': 844}, device_scale_factor=2, service_workers='block', color_scheme='dark' if os.environ.get('DARK') else 'light')
+    b = p.chromium.launch(); mk = lambda: seen(b.new_context(viewport={'width': W, 'height': 844}, device_scale_factor=2, service_workers='block', color_scheme='dark' if os.environ.get('DARK') else 'light'))
     a = mk().new_page(); a.set_default_timeout(8000); a.on('pageerror', lambda e: errors.append(str(e)))
     shot = lambda name: (time.sleep(0.5), a.screenshot(path=f'{SHOTS}/{W}-l-{name}.png'))
     L = lambda: a.evaluate('__scarce.lasers()')

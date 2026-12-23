@@ -381,3 +381,19 @@ select.inp{appearance:none;-webkit-appearance:none;text-overflow:ellipsis}
 .lmode{font-size:13.5px;color:var(--ink2);margin-top:8px;font-weight:600}
 .lnotes{background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:12px 14px;margin:0 0 14px;white-space:pre-wrap}
 .choice.lasc{background:var(--card);color:var(--ink);min-height:72px;padding:14px 18px}.choice.lasc .ic{background:var(--red2);color:var(--red);width:46px;height:46px;border-radius:14px}
+/* first-time welcome card (wl- names: .welcome is the join screen and .card is a piece) */
+.wl{position:fixed;inset:0;z-index:70;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--navy);color:#F6EFE4;padding:calc(var(--safe-t) + 28px) 18px calc(var(--safe-b) + 20px)}
+.wl .wl-box{max-width:480px;margin:0 auto}
+.wl .wl-head{display:flex;flex-direction:column;align-items:center;margin-bottom:22px;font-family:var(--serif);color:var(--leaf);line-height:1}
+.wl .wl-head svg{width:76px;height:76px;color:#FFE12B;margin-bottom:10px}
+.wl .wl-head b{font-weight:500;font-size:32px;letter-spacing:.05em}
+.wl .wl-head small{font-weight:500;font-size:11px;letter-spacing:.7em;margin:7px 0 0 .7em}
+.wl .wl-card{background:var(--card);color:var(--ink);border-radius:22px;padding:20px 18px}
+.wl .wl-title{font-size:22px;line-height:1.25;margin:0 0 12px;outline:none}
+.wl ol{margin:0;padding-left:26px}
+.wl li{font-size:17px;font-weight:500;line-height:1.4;margin:11px 0}
+.wl li b,.wl .wl-note b{font-weight:800}
+.wl .wl-note{color:var(--ink2);font-size:15px;font-weight:500;line-height:1.4;margin:14px 0 0}
+.wl .btn{margin-top:14px}
+.wl .btn.wl-alt{background:rgba(255,255,255,.1);color:#F6EFE4}
+@media (display-mode: standalone){.wl{padding-top:calc(var(--safe-t) + 40px)}}
