@@ -7,7 +7,7 @@ Inventory and sales app for Scarce Woodwork (Jeff and his wife). It tracks piece
 | Site | Address | App build | Loader | How to check |
 |---|---|---|---|---|
 | Test | https://scarcetest.jeffscarcello.workers.dev | sw-20261225a (v2.3) | l3 | D1 `scarcetest`: `SELECT k, v FROM appmeta WHERE k IN ('cur','ghbuild','ghlast')`; `/api/health` |
-| Live | https://scarce.shotpulse.app | sw-20261225b (v2.1.1: v2.1 plus the layout fixes, no welcome card yet) | l3 | D1 `scarce`, same query. Changes go live only after Jeff's yes |
+| Live | https://scarce.shotpulse.app | sw-20261225a (v2.3, same file as test) | l3 | D1 `scarce`, same query. Changes go live only after Jeff's yes |
 
 ## Resources (Scarce Woodwork owns only these)
 - D1 `scarcetest` (de043b96-7b02-4318-b8a0-bb7ebd780fed): tables appmeta, apppart, obj (records), photo, phone, invite.
@@ -19,7 +19,6 @@ Inventory and sales app for Scarce Woodwork (Jeff and his wife). It tracks piece
 - Places set up at the start: Reddens, Social Media, Home. None of them takes a % of sales (Jeff, Dec 2026).
 
 ## Waiting on Jeff
-- Try the welcome card on the test site (now v2.3) on his iPhone (the real Share steps), then say yes to put it live. Live then gets the same file as test; until then, live is built as described in `source/live-line/README.md`.
 - Add the GitHub webhook for instant installs: repo → Settings → Webhooks → Add webhook. Payload URL `https://scarce-updater.jeffscarcello.workers.dev/hook`, content type `application/json`, secret = HOOK_SECRET (given in chat), "Just the push event".
 - Invite his wife's phone: Settings → Add a phone.
 
