@@ -1,0 +1,18 @@
+[
+ {
+  "find": "^words cut off: in the box",
+  "why": "A long typed value scrolls inside its box, and a long example ends in dots."
+ },
+ {
+  "find": "^covered: \"This phone only\" \\(button#pill\\) by",
+  "why": "A message or the update banner covers only the sync label in the header, for a few seconds. It has nothing you need while the message shows."
+ },
+ {
+  "find": "^off the side: \"\" \\(svg\\)",
+  "why": "The faint logo tree on the Sales card runs off the corner on purpose."
+ },
+ {
+  "find": "^off centre: \"Order again from Wolfe",
+  "why": "Only with a 30-letter shop name: the words fill the button beside the icon."
+ }
+]

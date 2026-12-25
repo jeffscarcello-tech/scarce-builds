@@ -69,7 +69,8 @@ with sync_playwright() as p:
     # someone already using the app (a phone from before this version: key, no flag)
     g = mk(IOS, init=f"if(!sessionStorage.x){{sessionStorage.x=1;localStorage.setItem('sw.key','\"{KEY}\"')}}"); g.goto(BASE + '/'); g.wait_for_selector('.top'); time.sleep(.4); ok(not on(g), 'existing phone never sees it')
     g.reload(); g.wait_for_selector('.top'); time.sleep(.3); ok(not on(g), 'existing phone still never sees it')
-    g.locator('.tab', has_text='Settings').click(); g.get_by_role('button', name='Show the welcome card').scroll_into_view_if_needed(); time.sleep(.4); g.screenshot(path=f'{SHOTS}/wl-settings.png')
+    g.locator('.tab', has_text='Settings').click(); time.sleep(1.2)   # Settings redraws once the list of phones arrives
+    g.get_by_role('button', name='Show the welcome card').scroll_into_view_if_needed(); time.sleep(.4); g.screenshot(path=f'{SHOTS}/wl-settings.png')
     g.get_by_role('button', name='Show the welcome card').click(); g.wait_for_selector('#wl.on'); ok(title(g).startswith('First') and g.locator('.sheet').count() == 0, 'Settings button opens it again')
     g.click('[data-act="wlHere"]'); g.click('[data-act="wlGo"]'); g.locator('.tab', has_text='Supplies').click(); ok('on' in g.locator('.tab', has_text='Supplies').get_attribute('class'), 'app works after')
     # looking around, then joining

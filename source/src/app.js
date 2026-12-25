@@ -68,7 +68,7 @@ const nameOf = by => { if (!by) return ""; const p = PHONES.find(x => x.id === b
 /* ---------- money and dates ---------- */
 const num = v => { const n = parseFloat(String(v == null ? "" : v).replace(/[^0-9.\-]/g, "")); return isFinite(n) ? Math.round(n * 100) / 100 : 0; };
 const fm = n => { n = Math.round((+n || 0) * 100) / 100; const neg = n < 0; n = Math.abs(n); const s = n % 1 ? n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : n.toLocaleString("en-CA"); return (neg ? "−$" : "$") + s; };
-const fmk = n => Math.abs(n) >= 10000 ? (n < 0 ? "−$" : "$") + (Math.abs(n) / 1000).toFixed(1).replace(/\.0$/, "") + "k" : fm(Math.round(n));
+const fmk = n => Math.abs(n) >= 999950 ? (n < 0 ? "−$" : "$") + (Math.abs(n) / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : Math.abs(n) >= 10000 ? (n < 0 ? "−$" : "$") + (Math.abs(n) / 1000).toFixed(1).replace(/\.0$/, "") + "k" : fm(Math.round(n));
 const pad = n => String(n).padStart(2, "0");
 const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 const today = () => ymd(new Date());
@@ -123,17 +123,25 @@ function render() {
     <button class="fab" data-act="add" type="button" aria-label="Add">${IC.plus}</button>
     <button class="tab ${TAB === "sales" ? "on" : ""}" data-act="tab" data-t="sales" type="button">${IC.sales}Sales</button>
     <button class="tab" data-act="settings" type="button">${IC.gear}Settings</button></div></nav>`;
-  renderMain(); setPill(); fitTop();
+  renderMain(); setPill(); fitTop(); if (topRO) { topRO.disconnect(); topRO.observe($(".top"), { box: "border-box" }); }
 }
 /* the header is fixed (pinned headers using "sticky" come out blurry on iPhone); leave room for it */
-function fitTop() { const t = $(".top"); if (!t) return; document.documentElement.style.setProperty("--toph", t.offsetHeight + "px"); }
-addEventListener("resize", () => fitTop());
+function fitTop() { const t = $(".top"); if (!t) return; document.documentElement.style.setProperty("--toph", t.offsetHeight + "px"); placeToast(); }
+const topRO = window.ResizeObserver ? new ResizeObserver(() => fitTop()) : null;
+addEventListener("resize", () => { fitTop(); fitNums(); });
+/* long numbers get smaller until they fit their box */
+function fitNums(root) {
+  const fit = L => { L.forEach(b => b.style.fontSize = ""); if (!L.length || !L[0].clientWidth) return;   // one size for the whole row
+    let s = parseFloat(getComputedStyle(L[0]).fontSize); while (s > 11 && L.some(b => b.scrollWidth > b.clientWidth)) { s -= 1; L.forEach(b => b.style.fontSize = s + "px"); } };
+  const R = root || document; R.querySelectorAll(".summary,.stats,.mtot,.big .subs").forEach(x => fit([...x.querySelectorAll("b")])); R.querySelectorAll(".big .amt,.big .pro").forEach(b => fit([b]));
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitNums());
 function renderMain() {
   const m = $("#main"); if (!m) return;
   if (TAB === "stock" && PV === "pieces" && document.activeElement && document.activeElement.id === "q") { $("#stockbody").innerHTML = stockBody(); hydrate($("#stockbody")); return; }
   if (TAB === "sup" && document.activeElement && document.activeElement.id === "sq") { $("#supbody").innerHTML = supBody(); hydrate($("#supbody")); lowBadge(); return; }
   if (TAB === "sup" && SV === "laser" && document.activeElement && document.activeElement.id === "lq") { $("#laserbody").innerHTML = laserBody(); hydrate($("#laserbody")); return; }
-  m.className = TAB; m.innerHTML = TAB === "stock" ? stockHTML() : TAB === "sup" ? supHTML() : salesHTML(); hydrate(m); lowBadge(); ordBadge();
+  m.className = TAB; m.innerHTML = TAB === "stock" ? stockHTML() : TAB === "sup" ? supHTML() : salesHTML(); hydrate(m); fitNums(m); lowBadge(); ordBadge();
 }
 
 /* ---------- pieces ---------- */
@@ -183,10 +191,10 @@ function openSheet(html, mount) {
   scrim.className = "scrim"; s.className = "sheet"; s.setAttribute("role", "dialog"); s.innerHTML = '<div class="grab"></div>' + html;
   document.body.append(scrim, s); scrim.onclick = () => closeSheet();
   requestAnimationFrame(() => { scrim.classList.add("on"); s.classList.add("on"); });
-  CUR = { s, scrim }; document.body.style.overflow = "hidden"; hydrate(s); if (mount) mount(s); swipeClose(s); return s;
+  CUR = { s, scrim }; if ($("#toast").classList.contains("on")) setTimeout(placeToast, 0); document.body.style.overflow = "hidden"; hydrate(s); if (mount) mount(s); fitNums(s); swipeClose(s); return s;
 }
 function closeSheet(instant) {
-  if (!CUR) return; const { s, scrim } = CUR; CUR = null; document.body.style.overflow = "";
+  if (!CUR) return; const { s, scrim } = CUR; CUR = null; document.body.style.overflow = ""; if (!instant) placeToast();
   if (instant) { s.remove(); scrim.remove(); return; }
   s.classList.remove("on"); scrim.classList.remove("on"); setTimeout(() => { s.remove(); scrim.remove(); }, 300);
 }
@@ -410,7 +418,7 @@ function saleSheet(sid) {
    <div class="two"><div class="field"><span class="lbl">How many</span>${stepper("cQty", old ? num(old.qty) || 1 : 1, 1)}</div><div class="field"><label for="cDate">Date</label><input class="inp" id="cDate" type="date" value="${old ? esc(old.date) : today()}"></div></div>
    <div class="field"><span class="lbl">Where it sold</span><div class="pick" id="cLoc"></div></div>
    <button class="btn sold" data-act="saveSale" type="button">${IC.check}${old ? "Save changes" : "Record sale"}</button>
-   ${old ? `<div class="stack" style="margin-top:10px">${old.item ? `<button class="btn move small" data-act="unsell" type="button">${IC.again}Undo sale — put it back in stock</button>` : ""}<button class="btn danger" data-act="delSale" type="button">Delete this sale</button></div>` : ""}`, s => {
+   ${old ? `<div class="stack" style="margin-top:10px">${old.item ? `<button class="btn move small" data-act="unsell" type="button">${IC.again}Undo sale, back in stock</button>` : ""}<button class="btn danger" data-act="delSale" type="button">Delete this sale</button></div>` : ""}`, s => {
     const draw = () => { s.querySelector("#cLoc").innerHTML = `<button class="chip ${!loc ? "on" : ""}" data-l="" type="button" style="--c:var(--ink3)"><span class="dot"></span>Direct</button>` + locs().map(l => `<button class="chip ${loc === l.id ? "on" : ""}" data-l="${l.id}" type="button" style="--c:${l.color}"><span class="dot"></span>${esc(l.name)}</button>`).join(""); };
     draw(); s.querySelector("#cLoc").onclick = e => { const c = e.target.closest("[data-l]"); if (c) { loc = c.dataset.l; draw(); } };
     s._save = () => {
@@ -483,7 +491,7 @@ function placeSheet(id) {
     <p class="note" style="margin:6px 2px 0">For a consignment shop or a site that takes a cut. Leave empty if they keep nothing (booth fees aren't per sale, so leave those out).</p></div>
    <div class="field"><label for="lNote">Notes</label><input class="inp" id="lNote" value="${esc(p ? p.note || "" : "")}" placeholder="Contact, address, when you get paid…" autocomplete="off"></div>
    <button class="btn navy" data-act="savePlace" type="button">${IC.check}${p ? "Save place" : "Add place"}</button>
-   ${p ? `<button class="btn danger" data-act="delPlace" type="button">Remove this place${n ? ` (${n} piece${n === 1 ? "" : "s"} go back to the shop)` : ""}</button>` : ""}`, s => {
+   ${p ? `<button class="btn danger" data-act="delPlace" type="button">Remove this place${n ? ` (${n} piece${n === 1 ? " goes" : "s go"} back to the shop)` : ""}</button>` : ""}`, s => {
     s.querySelector("#lCol").onclick = e => { const b = e.target.closest("[data-c]"); if (b) { color = b.dataset.c; s.querySelectorAll(".sw").forEach(x => x.classList.toggle("on", x === b)); } };
     if (!p) setTimeout(() => s.querySelector("#lName").focus(), 300);
     s._save = () => { const name = s.querySelector("#lName").value.trim().slice(0, 40); if (!name) { s.querySelector("#lName").focus(); toast("Give the place a name"); return; }
@@ -679,9 +687,15 @@ function closeWl() { ls.set("welcome", KEY ? "done" : "solo"); $("#app").inert =
 
 /* ---------- toast ---------- */
 let toastT = 0;
+/* messages sit over the header (or a panel's title), where they cover no buttons, and taps go through them */
+function placeToast() {
+  const t = $("#toast"), r = document.documentElement.style, top = $(".topin"), up = $("#upd"), sheet = CUR && CUR.s; t.classList.toggle("insheet", !!sheet); t.style.maxWidth = "";
+  if (sheet) { const h = sheet.getBoundingClientRect().height, y = innerWidth >= 700 ? (innerHeight - h) / 2 : innerHeight - h; r.setProperty("--toastt", Math.round(y + (innerWidth >= 700 ? 4 : 18)) + "px"); t.style.maxWidth = Math.min(420, Math.min(innerWidth, 560) - 136) + "px"; return; }
+  const b = up.classList.contains("on") ? up.getBoundingClientRect().bottom + 8 : top ? top.getBoundingClientRect().top - 2 : 12; r.setProperty("--toastt", Math.round(b) + "px");
+}
 function toast(msg, undo) {
-  const t = $("#toast"), b = $("#toastBtn"); $("#toastTxt").textContent = msg; t.classList.add("on");
-  b.classList.toggle("hide", !undo); b.onclick = () => { t.classList.remove("on"); if (undo) undo(); };
+  const t = $("#toast"), b = $("#toastBtn"); $("#toastTxt").textContent = msg; b.classList.toggle("hide", !undo); placeToast(); t.classList.add("on");
+  b.onclick = () => { t.classList.remove("on"); if (undo) undo(); };
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), undo ? 6000 : 2600);
 }
 
@@ -990,7 +1004,7 @@ function drawMarket() {
    ${its.length ? `<div class="mgrid">${its.map(i => `<button class="mtile" data-msell="${i.id}" type="button"><div class="ph">${phImg(i.photo, true)}${num(i.qty) > 1 ? `<span class="qty">×${num(i.qty)}</span>` : ""}</div><div class="mt"><b>${esc(i.name)}</b><span>${fm(i.price)}</span></div></button>`).join("")}</div>
      <p class="note" style="text-align:center;margin:14px 0 30px">Tap a piece when it sells. Undo is right there if you tap the wrong one.</p>`
    : `<div class="empty"><p>Nothing for sale ${at === "all" ? "yet" : "here"}. Pick another place above.</p></div>`}`;
-  hydrate(el);
+  hydrate(el); fitNums(el);
   el.onclick = e => {
     if (e.target.closest("[data-mclose]")) { closeMarket(); return; }
     const c = e.target.closest("[data-mloc]"); if (c) { MKT.loc = c.dataset.mloc; ls.set("mktLoc", MKT.loc); drawMarket(); return; }
