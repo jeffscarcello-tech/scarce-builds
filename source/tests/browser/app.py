@@ -3,6 +3,7 @@
 # python3 tests/browser/app.py [base_url] [width]
 import sys, os, re, time, json
 from playwright.sync_api import sync_playwright
+import no_news
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787'
 W = int(sys.argv[2]) if len(sys.argv) > 2 else 390
 H = 844 if W < 600 else 860

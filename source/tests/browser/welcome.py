@@ -2,6 +2,7 @@
 # Needs a fresh local Worker (serve.mjs 8787). python3 tests/browser/welcome.py http://127.0.0.1:8787
 import sys, os, time
 from playwright.sync_api import sync_playwright
+import no_news
 BASE = sys.argv[1]; KEY = 'k_main_test_1234567890abcdef'
 SHOTS = os.environ.get('SHOTS', '/tmp/shots'); os.makedirs(SHOTS, exist_ok=True)
 IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'

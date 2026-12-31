@@ -6,7 +6,7 @@ Inventory and sales app for Scarce Woodwork (Jeff and his wife). It tracks piece
 ## Installed
 | Site | Address | App build | Loader | How to check |
 |---|---|---|---|---|
-| Test | https://scarcetest.jeffscarcello.workers.dev | sw-20261225a (v2.3) | l3 | D1 `scarcetest`: `SELECT k, v FROM appmeta WHERE k IN ('cur','ghbuild','ghlast')`; `/api/health` |
+| Test | https://scarcetest.jeffscarcello.workers.dev | sw-20261231a (v2.4: what's new list) | l3 | D1 `scarcetest`: `SELECT k, v FROM appmeta WHERE k IN ('cur','ghbuild','ghlast')`; `/api/health` |
 | Live | https://scarce.shotpulse.app | sw-20261225a (v2.3, same file as test) | l3 | D1 `scarce`, same query. Changes go live only after Jeff's yes |
 
 ## Resources (Scarce Woodwork owns only these)

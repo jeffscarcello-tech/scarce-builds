@@ -2,6 +2,7 @@
 # Needs a fresh local Worker: node tests/browser/serve.mjs 8787    python3 tests/browser/features.py http://127.0.0.1:8787 390
 import sys, os, re, time, json
 from playwright.sync_api import sync_playwright
+import no_news
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787'
 W = int(sys.argv[2]) if len(sys.argv) > 2 else 390
 KEY = 'k_main_test_1234567890abcdef'

@@ -1,6 +1,7 @@
 # Pretend to be a Home Screen app on an iPhone with a notch: standalone display mode + a 59 px safe area at the top.
 import sys, time
 from playwright.sync_api import sync_playwright
+import no_news
 KEY='k_main_test_1234567890abcdef'
 with sync_playwright() as p:
     b=p.chromium.launch(); ctx=b.new_context(viewport={'width':390,'height':844},device_scale_factor=3,service_workers='block'); ctx.add_init_script("localStorage.setItem('sw.welcome','\"done\"')")
