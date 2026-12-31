@@ -2,6 +2,7 @@
 # Needs serve.mjs started with its stdin piped (write a file path to switch builds). python3 tests/browser/update.py NEWFILE NEWBUILD [width]
 import sys, time, subprocess, os
 from playwright.sync_api import sync_playwright
+import no_news
 NEW, NEWB = sys.argv[1], sys.argv[2]; W = int(sys.argv[3]) if len(sys.argv) > 3 else 390
 BASE = 'http://127.0.0.1:8788'; KEY = 'k_main_test_1234567890abcdef'
 n = fails = 0

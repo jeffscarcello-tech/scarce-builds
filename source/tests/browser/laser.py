@@ -2,6 +2,7 @@
 # Needs a fresh local Worker (serve.mjs 8787). python3 tests/browser/laser.py http://127.0.0.1:8787 390
 import sys, os, time
 from playwright.sync_api import sync_playwright
+import no_news
 BASE, W = sys.argv[1], int(sys.argv[2]); KEY = 'k_main_test_1234567890abcdef'
 SHOTS = os.environ.get('SHOTS', '/tmp/shots'); os.makedirs(SHOTS, exist_ok=True); IMG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'img')
 n = fails = 0; errors = []

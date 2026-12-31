@@ -720,10 +720,10 @@ let lastQuiet = 0;
 async function quietUpdateCheck() {
   if (Date.now() - lastQuiet < 8000 || navigator.onLine === false) return; lastQuiet = Date.now();
   try { const b = await liveBuild();
-    if (b && b !== APP_BUILD && ls.get("updSeen", "") !== b) { $("#updTxt").textContent = liveLabel ? "Version " + liveLabel + " is ready" : "A new version is ready"; $("#upd").classList.add("on");
+    if (b && b !== APP_BUILD && ls.get("updSeen", "") !== b) { const news = await WhatsNew.get(b); WhatsNew.banner($("#upd"), $("#updTxt"), news); $("#updTxt").textContent = liveLabel ? "Version " + liveLabel + " is ready" : "A new version is ready"; $("#upd").classList.add("on");
       $("#updBtn").onclick = () => { ls.set("updSeen", b); $("#updBtn").textContent = "Updating…"; applyUpdate(b); }; } } catch (e) {}
 }
-function afterUpdate() { const u = ls.get("updTo", null); if (!u) return; if (u.b === APP_BUILD) { ls.set("updTo", null); setTimeout(() => toast("Updated to version " + APP_LABEL), 600); } else if (Date.now() - u.at < 120000 && !u.retried) { u.retried = true; ls.set("updTo", u); setTimeout(() => applyUpdate(u.b), 3000); } else ls.set("updTo", null); }
+function afterUpdate() { const told = WhatsNew.after(), u = ls.get("updTo", null); if (!u) return; if (u.b === APP_BUILD) { ls.set("updTo", null); if (!told) setTimeout(() => toast("Updated to version " + APP_LABEL), 600); } else if (Date.now() - u.at < 120000 && !u.retried) { u.retried = true; ls.set("updTo", u); setTimeout(() => applyUpdate(u.b), 3000); } else ls.set("updTo", null); }
 
 /* ---------- Report a problem: a short form, then a ready-to-send email ----------
    Gmail on iPhone drops line breaks when it sends, so each part starts with a marker (1) 2) •) and still reads in order. */
