@@ -701,7 +701,7 @@ function toast(msg, undo) {
 
 /* ---------- updates: the server says which build is current ---------- */
 let liveLabel = "";
-async function liveBuild() { const r = await fetch("/api/health?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw new Error("server"); const j = await r.json(); liveLabel = j.label || ""; return j.build; }
+async function liveBuild() { const r = await fetch("/api/health?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw new Error("server"); const j = await r.json(); liveLabel = j.label || ""; return WhatsNew.now(j.build); }
 const verName = l => l ? "version " + l : "the newest version";
 async function applyUpdate(b) {
   saveAll(); ls.set("updTo", { b, at: Date.now() });
